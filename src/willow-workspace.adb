@@ -24,7 +24,7 @@ package body Willow.Workspace is
    procedure Commit_Window (W : in out Workspace; Bounds : Raylib.Rectangle) is
       use Ada.Text_IO;
    begin
-      W.Windows.Append (Make (Bounds));
+      W.Windows.Append (Make (Bounds, "Window " & Integer'Image (Integer (W.Windows.Length) + 1)));
    end Commit_Window;
 
    function Is_Beyond_Minimum_Size (Bounds : Raylib.Rectangle) return Boolean is
@@ -53,6 +53,10 @@ package body Willow.Workspace is
          W.Is_Dragging := False;
       end if;
    end Process;
+
+   -- TODO: window actions (move, resize)
+   -- TODO: scrolling workspace
+   -- TODO: window hit-testing
 
    procedure Render (W : Workspace) is
    begin
