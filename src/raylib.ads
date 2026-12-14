@@ -4,10 +4,7 @@ package Raylib is
    type Byte is mod 2**8;
 
    type Color is record
-      R : Byte;
-      G : Byte;
-      B : Byte;
-      A : Byte;
+      R, G, B, A : Byte;
    end record
      with Convention => C_Pass_By_Copy;
 
@@ -18,8 +15,12 @@ package Raylib is
    end Colors;
 
    type Vector2 is record
-      X : Float;
-      Y : Float;
+      X, Y : Float;
+   end record
+     with Convention => C_Pass_By_Copy;
+
+   type Rectangle is record
+      X, Y, Width, Height : Float;
    end record
      with Convention => C_Pass_By_Copy;
 
@@ -69,4 +70,10 @@ package Raylib is
 
    procedure Draw_Rectangle_V (Position, Size : Vector2; C : Color)
      with Import => True, Convention => C, External_Name => "DrawRectangleV";
+
+   procedure Draw_Rectangle_Rec (R : Rectangle; C : Color)
+     with Import => True, Convention => C, External_Name => "DrawRectangleRec";
+
+   procedure Draw_Rectangle_Lines_Ex (R : Rectangle; Thickness : Float; C : Color)
+     with Import => True, Convention => C, External_Name => "DrawRectangleLinesEx";
 end Raylib;

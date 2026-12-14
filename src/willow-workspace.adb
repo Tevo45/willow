@@ -3,31 +3,33 @@ with Ada.Text_IO;
 package body Willow.Workspace is
    function Make return Workspace is
    begin
-      return (Is_Dragging => False, Drag_Start => (others => <>));
+      return
+        (Drag_Start  => (others => <>),
+         Is_Dragging => False,
+
+         Windows => Window_Lists.Empty_List);
    end Make;
 
-   procedure Rectangle_Bounds
-     (V1, V2         : Raylib.Vector2;
-      Position, Size : out Raylib.Vector2)
-   is
+   function Rectangle_For (V1, V2 : Raylib.Vector2) return Raylib.Rectangle is
+      X : Float := Float'Min (V1.X, V2.X);
+      Y : Float := Float'Min (V1.Y, V2.Y);
    begin
-      Position :=
-        (X => Float'Min (V1.X, V2.X),
-         Y => Float'Min (V1.Y, V2.Y));
-      Size :=
-        (X => Float'Max (V1.X, V2.X) - Position.X,
-         Y => Float'Max (V1.Y, V2.Y) - Position.Y);
-   end Rectangle_Bounds;
+      return
+        (X      => X,
+         Y      => Y,
+         Width  => Float'Max (V1.X, V2.X) - X,
+         Height => Float'Max (V1.Y, V2.Y) - Y);
+   end Rectangle_For;
 
-   procedure Commit_Window (W : in out Workspace; Position, Size : Raylib.Vector2) is
+   procedure Commit_Window (W : in out Workspace; Bounds : Raylib.Rectangle) is
       use Ada.Text_IO;
    begin
-      Put_Line ("Would commit a window here!");
+      W.Windows.Append (Make (Bounds));
    end Commit_Window;
 
-   function Is_Beyond_Minimum_Size (Size : Raylib.Vector2) return Boolean is
+   function Is_Beyond_Minimum_Size (Bounds : Raylib.Rectangle) return Boolean is
    begin
-      return Size.X > 16.0 and Size.Y > 16.0;
+      return Bounds.Width > 16.0 and Bounds.Height > 16.0;
    end Is_Beyond_Minimum_Size;
 
    procedure Process (W : in out Workspace) is
@@ -40,11 +42,10 @@ package body Willow.Workspace is
       elsif not Raylib.Is_Mouse_Button_Down (Raylib.Right) then
          if W.Is_Dragging then
             declare
-               Position, Size : Raylib.Vector2;
+               Bounds : Raylib.Rectangle := Rectangle_For (W.Drag_Start, Raylib.Get_Mouse_Position);
             begin
-               Rectangle_Bounds (W.Drag_Start, Raylib.Get_Mouse_Position, Position, Size);
-               if Is_Beyond_Minimum_Size (Size) then
-                  Commit_Window (W, Position, Size);
+               if Is_Beyond_Minimum_Size (Bounds) then
+                  Commit_Window (W, Bounds);
                end if;
             end;
          end if;
@@ -57,12 +58,15 @@ package body Willow.Workspace is
    begin
       Raylib.Clear_Background (Raylib.Colors.White);
 
+      for Window of W.Windows loop
+         Render (Window);
+      end loop;
+
       if W.Is_Dragging then
          declare
-            Position, Size : Raylib.Vector2;
+            Bounds : Raylib.Rectangle := Rectangle_For (W.Drag_Start, Raylib.Get_Mouse_Position);
          begin
-            Rectangle_Bounds (W.Drag_Start, Raylib.Get_Mouse_Position, Position, Size);
-            Raylib.Draw_Rectangle_V (Position, Size, Raylib.Colors.Black);
+            Raylib.Draw_Rectangle_Lines_Ex (Bounds, 1.0, Raylib.Colors.Black);
          end;
       end if;
    end Render;
