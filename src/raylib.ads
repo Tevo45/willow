@@ -36,6 +36,12 @@ package Raylib is
       Forward => 5,
       Back    => 6);
 
+   type Camera2D is record
+      Offset, Target : Vector2;
+      Rotation, Zoom : Float;
+   end record
+     with Convention => C_Pass_By_Copy;
+
    procedure Init_Window (Width : Integer; Height : Integer; Title : String);
 
    procedure Close_Window
@@ -76,4 +82,10 @@ package Raylib is
 
    procedure Draw_Rectangle_Lines_Ex (R : Rectangle; Thickness : Float; C : Color)
      with Import => True, Convention => C, External_Name => "DrawRectangleLinesEx";
+
+   procedure Begin_Mode_2D (Camera : Camera2D)
+     with Import => True, Convention => C, External_Name => "BeginMode2D";
+
+   procedure End_Mode_2D
+     with Import => True, Convention => C, External_Name => "EndMode2D";
 end Raylib;
