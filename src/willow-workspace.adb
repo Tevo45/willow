@@ -60,7 +60,7 @@ package body Willow.Workspace is
 
          when Scrolling =>
             if Raylib.Is_Mouse_Button_Down (Raylib.Middle) then
-               W.Mode.Offset := W.Mode. From - Raylib.Get_Mouse_Position;
+               W.Mode.Offset := Raylib.Get_Mouse_Position - W.Mode.From;
             else
                W.Mode := (Kind => Still);
             end if;
