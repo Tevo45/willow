@@ -19,6 +19,10 @@ package Raylib is
    end record
      with Convention => C_Pass_By_Copy;
 
+   function "+" (L, R : Vector2) return Vector2;
+   function "-" (L, R : Vector2) return Vector2;
+   function "-" (V : Vector2) return Vector2;
+
    type Rectangle is record
       X, Y, Width, Height : Float;
    end record

@@ -4,6 +4,21 @@ with Interfaces.C.Strings; use Interfaces.C.Strings;
 package body Raylib is
    pragma Linker_Options ("-lraylib");
 
+   function "+" (L, R : Vector2) return Vector2 is
+   begin
+      return (X => L.X + R.X, Y => L.Y + R.Y);
+   end "+";
+
+   function "-" (L, R : Vector2) return Vector2 is
+   begin
+      return (X => L.X - R.X, Y => L.Y - R.Y);
+   end "-";
+
+   function "-" (V : Vector2) return Vector2 is
+   begin
+      return (X => -V.X, Y => -V.Y);
+   end "-";
+
    procedure Init_Window (Width : Integer; Height : Integer; Title : String) is
       procedure InitWindow (width : int; height : int; title : chars_ptr)
         with Import => True, Convention => C, External_Name => "InitWindow";
