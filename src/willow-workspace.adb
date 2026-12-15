@@ -6,7 +6,7 @@ package body Willow.Workspace is
       return
         (Mode    => (Kind => Still),
          Windows => Window_Lists.Empty_List,
-         Camera  => (Zoom => 1.0, others => <>));
+         Camera  => (Offset => (0.0, 0.0), Target => (0.0, 0.0), Rotation => 0.0, Zoom => 1.0));
    end Make;
 
    function Rectangle_For (V1, V2 : Raylib.Vector2) return Raylib.Rectangle is
@@ -33,11 +33,14 @@ package body Willow.Workspace is
    end Is_Beyond_Minimum_Size;
 
    procedure Process (W : in out Workspace) is
+      use type Raylib.Vector2;
    begin
       case W.Mode.Kind is
          when Still =>
             if Raylib.Is_Mouse_Button_Pressed (Raylib.Right) then
                W.Mode := (Kind => Dragging, Drag_Start => Raylib.Get_Mouse_Position);
+            elsif Raylib.Is_Mouse_Button_Pressed (Raylib.Middle) then
+               W.Mode := (Kind => Scrolling, From => Raylib.Get_Mouse_Position, others => <>);
             end if;
 
          when Dragging =>
@@ -54,8 +57,27 @@ package body Willow.Workspace is
                   W.Mode := (Kind => Still);
                end;
             end if;
+
+         when Scrolling =>
+            if Raylib.Is_Mouse_Button_Down (Raylib.Middle) then
+               W.Mode.Offset := W.Mode. From - Raylib.Get_Mouse_Position;
+            else
+               W.Mode := (Kind => Still);
+            end if;
       end case;
    end Process;
+
+   function Current_Camera (W : Workspace) return Raylib.Camera2D is
+      use type Raylib.Vector2;
+   begin
+      case W.Mode.Kind is
+         when Scrolling =>
+            return (W.Camera with delta Offset => W.Camera.Offset + W.Mode.Offset);
+
+         when others =>
+            return W.Camera;
+      end case;
+   end Current_Camera;
 
    -- TODO: window actions (move, resize)
    -- TODO: scrolling workspace
@@ -65,7 +87,7 @@ package body Willow.Workspace is
    begin
       Raylib.Clear_Background (Raylib.Colors.White);
 
-      Raylib.Begin_Mode_2D (W.Camera);
+      Raylib.Begin_Mode_2D (Current_Camera (W));
 
       for Window of W.Windows loop
          Render (Window);
@@ -78,6 +100,9 @@ package body Willow.Workspace is
             begin
                Raylib.Draw_Rectangle_Lines_Ex (Bounds, 1.0, Raylib.Colors.Black);
             end;
+
+         when Scrolling =>
+            Raylib.Draw_Text ("Scrolling!", 0, 0, 16, Raylib.Colors.Black);
 
          when others =>
             null;
