@@ -2,6 +2,8 @@ with Ada.Text_IO;
 
 with Raylib;
 
+with Wayland.Protocol;
+
 with Willow.Workspace;
 
 procedure Main is
