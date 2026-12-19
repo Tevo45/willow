@@ -3,6 +3,7 @@ with Ada.Text_IO;
 with Raylib;
 
 with Wayland.Protocol;
+with Wayland.Client;
 
 with Willow.Workspace;
 
@@ -13,7 +14,7 @@ procedure Main is
    W : Workspace := Make;
 begin
    Put_Line ("Trying my best!");
-   Raylib.Init_Window (640, 480, "Willow!");
+   Raylib.Init_Window (1280, 720, "Willow!");
 
    while not Raylib.Window_Should_Close loop
       Process (W);

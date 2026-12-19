@@ -13,14 +13,14 @@ package body Wayland.Protocol is
       Bytes_Read : Integer := GNAT.OS_Lib.Read (Stream.Socket, Item'Address, Item'Length * Element_Size);
    begin
       if Bytes_Read < 0 then
-         --  TODO: check errno
-         raise Ada.IO_Exceptions.Device_Error;
+         raise Ada.IO_Exceptions.Device_Error
+           with GNAT.OS_Lib.Errno_Message (GNAT.OS_Lib.Errno, "Unknown error");
       end if;
 
       Last := Stream_Element_Offset (Bytes_Read / Element_Size) + Item'First - 1;
    end Read;
 
-   overriding Procedure Write
+   overriding procedure Write
      (Stream : in out Wayland_Stream_Type;
       Item   : Stream_Element_Array)
    is
@@ -28,8 +28,8 @@ package body Wayland.Protocol is
       Bytes_Written  : Integer := GNAT.OS_Lib.Write (Stream.Socket, Item'Address, Bytes_To_Write);
    begin
       if Bytes_Written /= Bytes_To_Write then
-         --  TODO: check errno
-         raise Ada.IO_Exceptions.Device_Error;
+         raise Ada.IO_Exceptions.Device_Error
+           with GNAT.OS_Lib.Errno_Message (GNAT.OS_Lib.Errno, "Unknown error");
       end if;
    end Write;
 
@@ -77,7 +77,7 @@ package body Wayland.Protocol is
 
    function Read_File_Descriptor (S : Wayland_Stream_Access) return File_Descriptor is
       function read_fd (socket : File_Descriptor) return File_Descriptor
-        with Import => True, Convention => C;
+        with Import => True, Convention => C, External_Name => "willow__read_fd";
 
       Descriptor : File_Descriptor := read_fd (S.Socket);
    begin
