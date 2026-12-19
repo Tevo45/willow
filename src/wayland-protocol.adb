@@ -35,7 +35,7 @@ package body Wayland.Protocol is
 
    function Make (Socket : File_Descriptor) return Wayland_Stream_Type is
    begin
-      return (Root_Stream_Type with Socket => Socket);
+      return (Root_Stream_Type with Socket => Socket, Objects => Object_Maps.Empty_Map);
    end Make;
 
    function Read_String (S : Stream_Access) return String is
