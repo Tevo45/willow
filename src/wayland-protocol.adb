@@ -1,4 +1,43 @@
+with System;
+
+with Ada.IO_Exceptions;
+
 package body Wayland.Protocol is
+   Element_Size : constant Integer := Stream_Element'Size / System.Storage_Unit;
+
+   overriding procedure Read
+     (Stream : in out Wayland_Stream_Type;
+      Item   : out Stream_Element_Array;
+      Last   : out Stream_Element_Offset)
+   is
+      Bytes_Read : Integer := GNAT.OS_Lib.Read (Stream.Socket, Item'Address, Item'Length * Element_Size);
+   begin
+      if Bytes_Read < 0 then
+         --  TODO: check errno
+         raise Ada.IO_Exceptions.Device_Error;
+      end if;
+
+      Last := Stream_Element_Offset (Bytes_Read / Element_Size) + Item'First - 1;
+   end Read;
+
+   overriding Procedure Write
+     (Stream : in out Wayland_Stream_Type;
+      Item   : Stream_Element_Array)
+   is
+      Bytes_To_Write : Integer := Item'Length * Element_Size;
+      Bytes_Written  : Integer := GNAT.OS_Lib.Write (Stream.Socket, Item'Address, Bytes_To_Write);
+   begin
+      if Bytes_Written /= Bytes_To_Write then
+         --  TODO: check errno
+         raise Ada.IO_Exceptions.Device_Error;
+      end if;
+   end Write;
+
+   function Make (Socket : File_Descriptor) return Wayland_Stream_Type is
+   begin
+      return (Root_Stream_Type with Socket => Socket);
+   end Make;
+
    function Read_String (S : Stream_Access) return String is
       Length  : Uint := Read_Uint (S);
       Padding : Uint := (4 - (Length mod 4)) mod 4;
@@ -35,4 +74,17 @@ package body Wayland.Protocol is
          return Data;
       end;
    end Read_Array;
+
+   function Read_File_Descriptor (S : Wayland_Stream_Access) return File_Descriptor is
+      function read_fd (socket : File_Descriptor) return File_Descriptor
+        with Import => True, Convention => C;
+
+      Descriptor : File_Descriptor := read_fd (S.Socket);
+   begin
+      if Descriptor < 0 then
+         raise Ada.IO_Exceptions.Device_Error;
+      end if;
+
+      return Descriptor;
+   end Read_File_Descriptor;
 end Wayland.Protocol;
