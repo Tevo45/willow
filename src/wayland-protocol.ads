@@ -16,6 +16,7 @@ package Wayland.Protocol is
    --  Primitive types
 
    type Byte is mod 2**8;
+   type Word is mod 2**16;
    type Int is range -2**31 .. 2**31-1;
    type Fixed is delta 2.0 ** (-8) range -2.0 ** 23 .. 2.0 ** 23 - (2.0 ** (-8));
    type Uint is mod 2**32;
@@ -64,6 +65,8 @@ package Wayland.Protocol is
 
    --  Streams
 
+   type Stream_Role is (Client_Stream, Server_Stream);
+
    package Object_Arc is new Willow.Reference_Counting
      (Element_Type => Wayland_Object'Class, Element_Access => Wayland_Object_Access);
 
@@ -73,18 +76,27 @@ package Wayland.Protocol is
      (Key_Type => Object_Id, Element_Type => Object_Arc.Arc);
 
    type Wayland_Stream_Type is new Root_Stream_Type with record
+      Role    : Stream_Role;
       Socket  : File_Descriptor;
       Objects : Object_Maps.Map;
+      Next_Id : Object_Id;
    end record;
+
+   procedure Register (Stream : in out Wayland_Stream_Type; Object : Object_Arc.Arc);
+   procedure Register (Stream : in out Wayland_Stream_Type; Object : Wayland_Object_Access);
+
+   procedure Unregister (Stream : in out Wayland_Stream_Access; Id : Object_Id);
+
+   function Allocate (Stream : in out Wayland_Stream_Access) return Object_Id;
 
    overriding procedure Read
      (Stream : in out Wayland_Stream_Type;
       Item   : out Stream_Element_Array;
       Last   : out Stream_Element_Offset);
 
-   overriding Procedure Write
+   overriding procedure Write
      (Stream : in out Wayland_Stream_Type;
       Item   : Stream_Element_Array);
 
-   function Make (Socket : File_Descriptor) return Wayland_Stream_Type;
+   function Make (Socket : File_Descriptor; Role : Stream_Role) return Wayland_Stream_Type;
 end Wayland.Protocol;

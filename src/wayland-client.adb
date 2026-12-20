@@ -9,7 +9,7 @@ package body Wayland.Client is
 
    function Connect (Socket : File_Descriptor) return Wayland_Stream_Type is
    begin
-      return Make (Socket);
+      return Make (Socket, Client_Stream);
    end Connect;
 
    function Connect (Path : String) return Wayland_Stream_Type is

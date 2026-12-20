@@ -2,13 +2,23 @@ with Ada.Streams.Stream_IO; use Ada.Streams.Stream_IO;
 
 package body Wayland.Protocol.Client.Wayland is
    procedure Sync (Object : in out Wl_Display; Callback : Object_Id) is
+      Stream : Stream_Access renames Stream_Access (Object.Stream);
+      Length : Word := (8 + 4);
    begin
-      null;                             --  TODO: write request
+      Write_Object_Id (Stream, Object.Id);
+      Word'Write (Stream, Length);
+      Word'Write (Stream, 0);
+      Write_Object_Id (Stream, Callback);
    end Sync;
 
    procedure Get_Registry (Object : in out Wl_Display; Registry : Object_Id) is
+      Stream : Stream_Access renames Stream_Access (Object.Stream);
+      Length : Word := (8 + 4);
    begin
-      null;                             --  TODO: ditto
+      Write_Object_Id (Stream, Object.Id);
+      Word'Write (Stream, Length);
+      Word'Write (Stream, 1);
+      Write_Object_Id (Stream, Registry);
    end Get_Registry;
 
    overriding procedure Dispatch (Object : in out Wl_Display; Length : Uint; Opcode : Uint) is

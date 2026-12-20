@@ -11,6 +11,28 @@ package body Wayland.Protocol is
         with GNAT.OS_Lib.Errno_Message (GNAT.OS_Lib.Errno, "Unknown error");
    end Raise_With_Errno;
 
+   procedure Register (Stream : in out Wayland_Stream_Type; Object : Object_Arc.Arc) is
+   begin
+      Stream.Objects.Insert (Object.Value.Id, Object);
+   end Register;
+
+   procedure Register (Stream : in out Wayland_Stream_Type; Object : Wayland_Object_Access) is
+   begin
+      Stream.Register (Object_Arc.Make (Object));
+   end Register;
+
+   procedure Unregister (Stream : in out Wayland_Stream_Access; Id : Object_Id) is
+   begin
+      Stream.Objects.Exclude (Id);
+   end Unregister;
+
+   function Allocate (Stream : in out Wayland_Stream_Access) return Object_Id is
+      Current_Id : Object_Id := Stream.Next_Id;
+   begin
+      Stream.Next_Id := Current_Id + 1;
+      return Current_Id;
+   end Allocate;
+
    overriding procedure Read
      (Stream : in out Wayland_Stream_Type;
       Item   : out Stream_Element_Array;
@@ -37,9 +59,25 @@ package body Wayland.Protocol is
       end if;
    end Write;
 
-   function Make (Socket : File_Descriptor) return Wayland_Stream_Type is
+   function Initial_Id_For_Role (Role : Stream_Role) return Object_Id is
    begin
-      return (Root_Stream_Type with Socket => Socket, Objects => Object_Maps.Empty_Map);
+      case Role is
+         when Client_Stream =>
+            return 0;
+
+         when Server_Stream =>
+            return 16#FF000000#;
+      end case;
+   end Initial_Id_For_Role;
+
+   function Make (Socket : File_Descriptor; Role : Stream_Role) return Wayland_Stream_Type is
+   begin
+      return
+        (Root_Stream_Type with
+         Role    => Role,
+         Socket  => Socket,
+         Objects => Object_Maps.Empty_Map,
+         Next_Id => Initial_Id_For_Role (Role));
    end Make;
 
    function Read_String (S : Stream_Access) return String is
