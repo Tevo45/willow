@@ -18,5 +18,5 @@ package Wayland.Protocol.Client.Wayland is
 
    procedure Delete_Id (Object : in out Wl_Display; Id : Uint) is abstract;
 
-   overriding procedure Dispatch (Object : in out Wl_Display; Length : Uint; Opcode : Uint);
+   overriding procedure Dispatch (Object : in out Wl_Display; Length : Word; Opcode : Word);
 end Wayland.Protocol.Client.Wayland;

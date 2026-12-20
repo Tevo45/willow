@@ -27,11 +27,13 @@ package Wayland.Protocol is
 
    function Read_Int is new Read_Primitive (T => Int);
    function Read_Uint is new Read_Primitive (T => Uint);
+   function Read_Word is new Read_Primitive (T => Word);
    function Read_Fixed is new Read_Primitive (T => Fixed);
    function Read_Object_Id is new Read_Primitive (T => Object_Id);
 
    procedure Write_Int is new Write_Primitive (T => Int);
    procedure Write_Uint is new Write_Primitive (T => Uint);
+   procedure Write_Word is new Write_Primitive (T => Word);
    procedure Write_Fixed is new Write_Primitive (T => Fixed);
    procedure Write_Object_Id is new Write_Primitive (T => Object_Id);
 
@@ -61,8 +63,8 @@ package Wayland.Protocol is
 
    procedure Dispatch
      (Object : in out Wayland_Object;
-      Length : Uint;
-      Opcode : Uint) is abstract;
+      Length : Word;
+      Opcode : Word) is abstract;
 
    --  Streams
 

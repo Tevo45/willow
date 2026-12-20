@@ -35,9 +35,14 @@ package body Wayland.Protocol is
 
    procedure Process (Stream : Wayland_Stream_Access) is
       S : Stream_Access renames Stream_Access (Stream);
-      Id : Object_Id := Read_Object_Id (S);
+
+      Id       : Object_Id      := Read_Object_Id (S);
+      Receiver : Object_Arc.Arc := Stream.Objects.Element (Id);
+      Length   : Word           := Read_Word (S);
+      Opcode   : Word           := Read_Word (S);
    begin
-      null;
+      --  TODO: skip `Length` if the object doesn't exist
+      Receiver.Value.Dispatch (Length, Opcode);
    end Process;
 
    overriding procedure Read

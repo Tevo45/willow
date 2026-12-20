@@ -15,10 +15,10 @@ procedure Main is
       use Wayland.Client;
       use Wayland.Protocol;
 
-      S : Wayland_Stream_Owner := Connect;
+      Owner  : Wayland_Stream_Owner := Connect;
+      Stream : Wayland_Stream_Access renames Owner.Value;
    begin
-      --  S.Process;
-      null;
+      Process (Stream);
    end Test_Wayland;
 
    procedure Test_Window_Management is

@@ -21,7 +21,7 @@ package body Wayland.Protocol.Client.Wayland is
       Write_Object_Id (Stream, Registry);
    end Get_Registry;
 
-   overriding procedure Dispatch (Object : in out Wl_Display; Length : Uint; Opcode : Uint) is
+   overriding procedure Dispatch (Object : in out Wl_Display; Length : Word; Opcode : Word) is
       Self   : Wl_Display'Class renames Wl_Display'Class (Object);
       Stream : Stream_Access    renames Stream_Access (Object.Stream);
    begin
