@@ -6,6 +6,7 @@ with Wayland.Read_Primitive;
 with Wayland.Write_Primitive;
 
 with Willow.Reference_Counting;
+with Willow.Unique_Reference;
 
 with GNAT.OS_Lib;
 
@@ -40,7 +41,7 @@ package Wayland.Protocol is
    procedure Write_String (S : Stream_Access; Value : String);
    procedure Write_Array (S : Stream_Access; Value : Byte_Array);
 
-   type Wayland_Stream_Type;
+   type Wayland_Stream_Type is tagged;
    type Wayland_Stream_Access is access Wayland_Stream_Type'Class;
 
    function Read_File_Descriptor (S : Wayland_Stream_Access) return File_Descriptor;
@@ -80,14 +81,17 @@ package Wayland.Protocol is
       Socket  : File_Descriptor;
       Objects : Object_Maps.Map;
       Next_Id : Object_Id;
+      Trace   : Boolean;
    end record;
 
    procedure Register (Stream : in out Wayland_Stream_Type; Object : Object_Arc.Arc);
    procedure Register (Stream : in out Wayland_Stream_Type; Object : Wayland_Object_Access);
 
-   procedure Unregister (Stream : in out Wayland_Stream_Access; Id : Object_Id);
+   procedure Unregister (Stream : in out Wayland_Stream_Type; Id : Object_Id);
 
-   function Allocate (Stream : in out Wayland_Stream_Access) return Object_Id;
+   function Allocate (Stream : in out Wayland_Stream_Type) return Object_Id;
+
+   procedure Process (Stream : Wayland_Stream_Access);
 
    overriding procedure Read
      (Stream : in out Wayland_Stream_Type;
@@ -98,5 +102,11 @@ package Wayland.Protocol is
      (Stream : in out Wayland_Stream_Type;
       Item   : Stream_Element_Array);
 
-   function Make (Socket : File_Descriptor; Role : Stream_Role) return Wayland_Stream_Type;
+   package Stream_Reference is new Willow.Unique_Reference
+     (Element_Type => Wayland_Stream_Type'Class, Element_Access => Wayland_Stream_Access);
+
+   subtype Wayland_Stream_Owner is Stream_Reference.Reference;
+   use type Stream_Reference.Reference;
+
+   function Make (Socket : File_Descriptor; Role : Stream_Role) return Wayland_Stream_Owner;
 end Wayland.Protocol;

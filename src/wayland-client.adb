@@ -7,12 +7,12 @@ with GNAT.OS_Lib;
 package body Wayland.Client is
    use type Wayland.Protocol.File_Descriptor;
 
-   function Connect (Socket : File_Descriptor) return Wayland_Stream_Type is
+   function Connect (Socket : File_Descriptor) return Wayland_Stream_Owner is
    begin
       return Make (Socket, Client_Stream);
    end Connect;
 
-   function Connect (Path : String) return Wayland_Stream_Type is
+   function Connect (Path : String) return Wayland_Stream_Owner is
       function open_socket (path : chars_ptr) return File_Descriptor
         with Import => True, Convention => C, External_Name => "willow__open_socket";
 
@@ -28,7 +28,7 @@ package body Wayland.Client is
       return Connect (Socket);
    end Connect;
 
-   function Connect return Wayland_Stream_Type is
+   function Connect return Wayland_Stream_Owner is
       package Env renames Ada.Environment_Variables;
    begin
       if Env.Exists ("WAYLAND_SOCKET") then

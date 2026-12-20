@@ -21,17 +21,24 @@ package body Wayland.Protocol is
       Stream.Register (Object_Arc.Make (Object));
    end Register;
 
-   procedure Unregister (Stream : in out Wayland_Stream_Access; Id : Object_Id) is
+   procedure Unregister (Stream : in out Wayland_Stream_Type; Id : Object_Id) is
    begin
       Stream.Objects.Exclude (Id);
    end Unregister;
 
-   function Allocate (Stream : in out Wayland_Stream_Access) return Object_Id is
+   function Allocate (Stream : in out Wayland_Stream_Type) return Object_Id is
       Current_Id : Object_Id := Stream.Next_Id;
    begin
       Stream.Next_Id := Current_Id + 1;
       return Current_Id;
    end Allocate;
+
+   procedure Process (Stream : Wayland_Stream_Access) is
+      S : Stream_Access renames Stream_Access (Stream);
+      Id : Object_Id := Read_Object_Id (S);
+   begin
+      null;
+   end Process;
 
    overriding procedure Read
      (Stream : in out Wayland_Stream_Type;
@@ -70,14 +77,16 @@ package body Wayland.Protocol is
       end case;
    end Initial_Id_For_Role;
 
-   function Make (Socket : File_Descriptor; Role : Stream_Role) return Wayland_Stream_Type is
+   function Make (Socket : File_Descriptor; Role : Stream_Role) return Wayland_Stream_Owner is
    begin
-      return
-        (Root_Stream_Type with
-         Role    => Role,
-         Socket  => Socket,
-         Objects => Object_Maps.Empty_Map,
-         Next_Id => Initial_Id_For_Role (Role));
+      return Stream_Reference.Make
+        (new Wayland_Stream_Type'
+           (Root_Stream_Type with
+            Role    => Role,
+            Socket  => Socket,
+            Objects => Object_Maps.Empty_Map,
+            Next_Id => Initial_Id_For_Role (Role),
+            Trace   => False));
    end Make;
 
    function Read_String (S : Stream_Access) return String is

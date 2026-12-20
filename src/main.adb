@@ -10,20 +10,37 @@ with Willow.Workspace;
 
 procedure Main is
    use Ada.Text_IO;
-   use Willow.Workspace;
 
-   W : Workspace := Make;
+   procedure Test_Wayland is
+      use Wayland.Client;
+      use Wayland.Protocol;
+
+      S : Wayland_Stream_Owner := Connect;
+   begin
+      --  S.Process;
+      null;
+   end Test_Wayland;
+
+   procedure Test_Window_Management is
+      use Willow.Workspace;
+
+      W : Workspace := Make;
+   begin
+      Raylib.Init_Window (1280, 720, "Willow!");
+
+      while not Raylib.Window_Should_Close loop
+         Process (W);
+
+         Raylib.Begin_Drawing;
+         Render (W);
+         Raylib.End_Drawing;
+      end loop;
+
+      Raylib.Close_Window;
+   end Test_Window_Management;
 begin
    Put_Line ("Trying my best!");
-   Raylib.Init_Window (1280, 720, "Willow!");
 
-   while not Raylib.Window_Should_Close loop
-      Process (W);
-
-      Raylib.Begin_Drawing;
-      Render (W);
-      Raylib.End_Drawing;
-   end loop;
-
-   Raylib.Close_Window;
+   Test_Wayland;
+   Test_Window_Management;
 end Main;
