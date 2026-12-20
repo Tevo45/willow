@@ -39,7 +39,7 @@ willow__write_fd(int socket, int fd) {
 
 int
 willow__open_socket(const char *path) {
-    int fd = socket(AF_UNIX, SOCK_STREAM, SOCK_CLOEXEC);
+    int fd = socket(AF_UNIX, SOCK_STREAM | SOCK_CLOEXEC, 0);
 
     if (fd < 0) return -1;
 
