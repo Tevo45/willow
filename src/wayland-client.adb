@@ -1,4 +1,5 @@
 with Ada.Environment_Variables;
+with Ada.Text_IO;
 
 with Interfaces.C.Strings; use Interfaces.C.Strings;
 
@@ -42,4 +43,26 @@ package body Wayland.Client is
          return Connect (Runtime_Dir & "/" & Display);
       end;
    end Connect;
+
+   overriding procedure Error
+     (Object   : in out Client_Display;
+      Registry : Object_Id;
+      Code     : Uint;
+      Message  : String)
+   is
+      use Ada.Text_IO;
+   begin
+      --  TODO
+      Put_Line ("Error: " & Message);
+   end Error;
+
+   overriding procedure Delete_Id
+     (Object : in out Client_Display;
+      Id     : Uint)
+   is
+      use Ada.Text_IO;
+   begin
+      --  TODO
+      Put_Line ("Deleting " & Id'Image);
+   end Delete_Id;
 end Wayland.Client;

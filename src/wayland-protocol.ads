@@ -111,4 +111,8 @@ package Wayland.Protocol is
    use type Stream_Reference.Reference;
 
    function Make (Socket : File_Descriptor; Role : Stream_Role) return Wayland_Stream_Owner;
+
+   generic
+      type Object_Type is new Wayland_Object with private;
+   function Object_Allocator (Stream : Wayland_Stream_Access) return Object_Arc.Arc;
 end Wayland.Protocol;

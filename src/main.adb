@@ -15,9 +15,13 @@ procedure Main is
       use Wayland.Client;
       use Wayland.Protocol;
 
-      Owner  : Wayland_Stream_Owner := Connect;
-      Stream : Wayland_Stream_Access renames Owner.Value;
+      Owner   : Wayland_Stream_Owner := Connect;
+      Stream  : Wayland_Stream_Access renames Owner.Value;
+
+      Display_Ref : Object_Arc.Arc := Make_Display (Stream);
+      Display     : Client_Display renames Client_Display (Display_Ref.Value.all);
    begin
+      --  Display.Get_Registry (Object_Id (2));
       Process (Stream);
    end Test_Wayland;
 

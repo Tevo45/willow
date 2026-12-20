@@ -181,4 +181,12 @@ package body Wayland.Protocol is
          Raise_With_Errno;
       end if;
    end Write_File_Descriptor;
+
+   function Object_Allocator (Stream : Wayland_Stream_Access) return Object_Arc.Arc is
+      Value : Wayland_Object_Access := new Object_Type;
+   begin
+      Value.Id     := Stream.Allocate;
+      Value.Stream := Stream;
+      return Object_Arc.Make (Value);
+   end Object_Allocator;
 end Wayland.Protocol;
