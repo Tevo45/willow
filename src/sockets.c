@@ -33,6 +33,11 @@ willow__read_fd(int socket) {
 }
 
 int
+willow__write_fd(int socket, int fd) {
+    return -1;
+}
+
+int
 willow__open_socket(const char *path) {
     int fd = socket(AF_UNIX, SOCK_STREAM, SOCK_CLOEXEC);
 

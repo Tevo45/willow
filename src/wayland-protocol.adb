@@ -5,6 +5,12 @@ with Ada.IO_Exceptions;
 package body Wayland.Protocol is
    Element_Size : constant Integer := Stream_Element'Size / System.Storage_Unit;
 
+   procedure Raise_With_Errno is
+   begin
+      raise Ada.IO_Exceptions.Device_Error
+        with GNAT.OS_Lib.Errno_Message (GNAT.OS_Lib.Errno, "Unknown error");
+   end Raise_With_Errno;
+
    overriding procedure Read
      (Stream : in out Wayland_Stream_Type;
       Item   : out Stream_Element_Array;
@@ -13,8 +19,7 @@ package body Wayland.Protocol is
       Bytes_Read : Integer := GNAT.OS_Lib.Read (Stream.Socket, Item'Address, Item'Length * Element_Size);
    begin
       if Bytes_Read < 0 then
-         raise Ada.IO_Exceptions.Device_Error
-           with GNAT.OS_Lib.Errno_Message (GNAT.OS_Lib.Errno, "Unknown error");
+         Raise_With_Errno;
       end if;
 
       Last := Stream_Element_Offset (Bytes_Read / Element_Size) + Item'First - 1;
@@ -28,8 +33,7 @@ package body Wayland.Protocol is
       Bytes_Written  : Integer := GNAT.OS_Lib.Write (Stream.Socket, Item'Address, Bytes_To_Write);
    begin
       if Bytes_Written /= Bytes_To_Write then
-         raise Ada.IO_Exceptions.Device_Error
-           with GNAT.OS_Lib.Errno_Message (GNAT.OS_Lib.Errno, "Unknown error");
+         Raise_With_Errno;
       end if;
    end Write;
 
@@ -75,6 +79,35 @@ package body Wayland.Protocol is
       end;
    end Read_Array;
 
+   generic
+      type Element_Type is private;
+      type Index_Type is (<>);
+      type Array_Type is array (Index_Type range <>) of Element_Type;
+   procedure Write_Aggregate (S : Stream_Access; Value : Array_Type);
+
+   procedure Write_Aggregate (S : Stream_Access; Value : Array_Type) is
+      Padding : Uint := (4 - (Value'Length mod 4)) mod 4;
+   begin
+      Write_Uint (S, Value'Length);
+      Array_Type'Write (S, Value);
+
+      for I in 1 .. Padding loop
+         Byte'Write (S, 0);
+      end loop;
+   end Write_Aggregate;
+
+   procedure Write_String (S : Stream_Access; Value : String) is
+      procedure Impl is new Write_Aggregate (Character, Positive, String);
+   begin
+      Impl (S, Value);
+   end Write_String;
+
+   procedure Write_Array (S : Stream_Access; Value : Byte_Array) is
+      procedure Impl is new Write_Aggregate (Byte, Uint, Byte_Array);
+   begin
+      Impl (S, Value);
+   end Write_Array;
+
    function Read_File_Descriptor (S : Wayland_Stream_Access) return File_Descriptor is
       function read_fd (socket : File_Descriptor) return File_Descriptor
         with Import => True, Convention => C, External_Name => "willow__read_fd";
@@ -82,9 +115,18 @@ package body Wayland.Protocol is
       Descriptor : File_Descriptor := read_fd (S.Socket);
    begin
       if Descriptor < 0 then
-         raise Ada.IO_Exceptions.Device_Error;
+         Raise_With_Errno;
       end if;
 
       return Descriptor;
    end Read_File_Descriptor;
+
+   procedure Write_File_Descriptor (S : Wayland_Stream_Access; Value : File_Descriptor) is
+      function write_fd (socket, fd : File_Descriptor) return Int
+        with Import => True, Convention => C, External_Name => "willow__write_fd";
+   begin
+      if write_fd (S.Socket, Value) < 0 then
+         Raise_With_Errno;
+      end if;
+   end Write_File_Descriptor;
 end Wayland.Protocol;

@@ -3,6 +3,7 @@ with Ada.Streams.Stream_IO; use Ada.Streams.Stream_IO;
 with Ada.Containers.Ordered_Maps;
 
 with Wayland.Read_Primitive;
+with Wayland.Write_Primitive;
 
 with Willow.Reference_Counting;
 
@@ -27,24 +28,37 @@ package Wayland.Protocol is
    function Read_Fixed is new Read_Primitive (T => Fixed);
    function Read_Object_Id is new Read_Primitive (T => Object_Id);
 
+   procedure Write_Int is new Write_Primitive (T => Int);
+   procedure Write_Uint is new Write_Primitive (T => Uint);
+   procedure Write_Fixed is new Write_Primitive (T => Fixed);
+   procedure Write_Object_Id is new Write_Primitive (T => Object_Id);
+
    function Read_String (S : Stream_Access) return String;
    function Read_Array (S : Stream_Access) return Byte_Array;
 
-   type Wayland_Stream_Access;
+   procedure Write_String (S : Stream_Access; Value : String);
+   procedure Write_Array (S : Stream_Access; Value : Byte_Array);
+
+   type Wayland_Stream_Type;
+   type Wayland_Stream_Access is access Wayland_Stream_Type'Class;
 
    function Read_File_Descriptor (S : Wayland_Stream_Access) return File_Descriptor;
+
+   procedure Write_File_Descriptor (S : Wayland_Stream_Access; Value : File_Descriptor);
 
    --  Objects
 
    type Wayland_Object is abstract tagged limited record
-      Id : Object_Id;
+      Id     : Object_Id;
+      Stream : Wayland_Stream_Access;
    end record;
 
    type Wayland_Object_Access is access Wayland_Object'Class;
 
+   Unrecognized_Opcode : exception;
+
    procedure Dispatch
      (Object : in out Wayland_Object;
-      Stream : Wayland_Stream_Access;
       Length : Uint;
       Opcode : Uint) is abstract;
 
@@ -62,8 +76,6 @@ package Wayland.Protocol is
       Socket  : File_Descriptor;
       Objects : Object_Maps.Map;
    end record;
-
-   type Wayland_Stream_Access is access Wayland_Stream_Type'Class;
 
    overriding procedure Read
      (Stream : in out Wayland_Stream_Type;

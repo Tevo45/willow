@@ -4,6 +4,7 @@ with Raylib;
 
 with Wayland.Protocol;
 with Wayland.Client;
+with Wayland.Protocol.Client.Wayland;
 
 with Willow.Workspace;
 
