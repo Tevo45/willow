@@ -82,8 +82,8 @@ package Wayland.Protocol is
       Role    : Stream_Role;
       Socket  : File_Descriptor;
       Objects : Object_Maps.Map;
-      Next_Id : Object_Id;
       Trace   : Boolean;
+      Last_Id : Object_Id;
    end record;
 
    procedure Register (Stream : in out Wayland_Stream_Type; Object : Object_Arc.Arc);

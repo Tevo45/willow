@@ -27,13 +27,14 @@ package body Wayland.Protocol is
    end Unregister;
 
    function Allocate (Stream : in out Wayland_Stream_Type) return Object_Id is
-      Current_Id : Object_Id := Stream.Next_Id;
    begin
-      Stream.Next_Id := Current_Id + 1;
-      return Current_Id;
+      Stream.Last_Id := Stream.Last_Id + 1;
+      return Stream.Last_Id;
    end Allocate;
 
    procedure Process (Stream : Wayland_Stream_Access) is
+      use Ada.Text_IO;
+
       S : Stream_Access renames Stream_Access (Stream);
 
       Id       : Object_Id      := Read_Object_Id (S);
@@ -90,8 +91,8 @@ package body Wayland.Protocol is
             Role    => Role,
             Socket  => Socket,
             Objects => Object_Maps.Empty_Map,
-            Next_Id => Initial_Id_For_Role (Role),
             Trace   => False));
+            Last_Id        => Initial_Id_For_Role (Role),
    end Make;
 
    function Read_String (S : Stream_Access) return String is
