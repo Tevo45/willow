@@ -78,12 +78,16 @@ package Wayland.Protocol is
    package Object_Maps is new Ada.Containers.Ordered_Maps
      (Key_Type => Object_Id, Element_Type => Object_Arc.Arc);
 
+   type Direction_Type is (Input, Output, Undefined);
+
    type Wayland_Stream_Type is new Root_Stream_Type with record
       Role    : Stream_Role;
       Socket  : File_Descriptor;
       Objects : Object_Maps.Map;
-      Trace   : Boolean;
       Last_Id : Object_Id;
+
+      Trace          : Boolean;
+      Last_Direction : Direction_Type;
    end record;
 
    procedure Register (Stream : in out Wayland_Stream_Type; Object : Object_Arc.Arc);

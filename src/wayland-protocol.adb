@@ -1,6 +1,10 @@
 with System;
 
 with Ada.IO_Exceptions;
+with Ada.Text_IO;
+with Ada.Tags;
+
+with GNAT.Formatted_String;
 
 package body Wayland.Protocol is
    Element_Size : constant Integer := Stream_Element'Size / System.Storage_Unit;
@@ -12,7 +16,14 @@ package body Wayland.Protocol is
    end Raise_With_Errno;
 
    procedure Register (Stream : in out Wayland_Stream_Type; Object : Object_Arc.Arc) is
+      use Ada.Text_IO;
    begin
+      if Stream.Trace then
+         Stream.Last_Direction := Undefined;
+         New_Line;
+         Put (Object.Value.Id'Image & " => " & Ada.Tags.External_Tag (Object.Value'Tag));
+      end if;
+
       Stream.Objects.Insert (Object.Value.Id, Object);
    end Register;
 
@@ -44,7 +55,35 @@ package body Wayland.Protocol is
    begin
       --  TODO: skip `Length` if the object doesn't exist
       Receiver.Value.Dispatch (Length, Opcode);
+
+      if Stream.Trace then
+         New_Line;
+      end if;
    end Process;
+
+   procedure Trace_Bytes
+     (Stream    : in out Wayland_Stream_Type;
+      Item      : Stream_Element_Array;
+      Last      : Stream_Element_Offset;
+      Direction : Direction_Type)
+   is
+      use Ada.Text_IO;
+      use GNAT.Formatted_String;
+   begin
+      if Direction /= Stream.Last_Direction then
+         New_Line;
+         case Direction is
+            when Input  => Put ("<- ");
+            when Output => Put ("-> ");
+            when others => null;
+         end case;
+         Stream.Last_Direction := Direction;
+      end if;
+
+      for I in Item'First .. Last loop
+         Put (-(+"%02x " & Integer (Item (I))));
+      end loop;
+   end Trace_Bytes;
 
    overriding procedure Read
      (Stream : in out Wayland_Stream_Type;
@@ -58,6 +97,10 @@ package body Wayland.Protocol is
       end if;
 
       Last := Stream_Element_Offset (Bytes_Read / Element_Size) + Item'First - 1;
+
+      if Stream.Trace then
+         Trace_Bytes (Stream, Item, Last, Input);
+      end if;
    end Read;
 
    overriding procedure Write
@@ -69,6 +112,10 @@ package body Wayland.Protocol is
    begin
       if Bytes_Written /= Bytes_To_Write then
          Raise_With_Errno;
+      end if;
+
+      if Stream.Trace then
+         Trace_Bytes (Stream, Item, Stream_Element_Offset (Bytes_Written / Element_Size), Output);
       end if;
    end Write;
 
@@ -88,11 +135,12 @@ package body Wayland.Protocol is
       return Stream_Reference.Make
         (new Wayland_Stream_Type'
            (Root_Stream_Type with
-            Role    => Role,
-            Socket  => Socket,
-            Objects => Object_Maps.Empty_Map,
-            Trace   => False));
+            Role           => Role,
+            Socket         => Socket,
+            Objects        => Object_Maps.Empty_Map,
             Last_Id        => Initial_Id_For_Role (Role),
+            Trace          => False,
+            Last_Direction => Undefined));
    end Make;
 
    function Read_String (S : Stream_Access) return String is
