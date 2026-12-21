@@ -6,8 +6,8 @@ package body Wayland.Protocol.Client.Wayland is
       Length : Word := (8 + 4);
    begin
       Write_Object_Id (Stream, Object.Id);
-      Word'Write (Stream, Length);
       Word'Write (Stream, 0);
+      Word'Write (Stream, Length);
       Write_Object_Id (Stream, Callback);
    end Sync;
 
@@ -16,8 +16,8 @@ package body Wayland.Protocol.Client.Wayland is
       Length : Word := (8 + 4);
    begin
       Write_Object_Id (Stream, Object.Id);
-      Word'Write (Stream, Length);
       Word'Write (Stream, 1);
+      Word'Write (Stream, Length);
       Write_Object_Id (Stream, Registry);
    end Get_Registry;
 
