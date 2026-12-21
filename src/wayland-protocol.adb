@@ -185,9 +185,15 @@ package body Wayland.Protocol is
 
    function Object_Allocator (Stream : Wayland_Stream_Access) return Object_Arc.Arc is
       Value : Wayland_Object_Access := new Object_Type;
+      Arc   : Object_Arc.Arc;
    begin
       Value.Id     := Stream.Allocate;
       Value.Stream := Stream;
-      return Object_Arc.Make (Value);
+
+      Arc := Object_Arc.Make (Value);
+
+      Stream.Register (Arc);
+
+      return Arc;
    end Object_Allocator;
 end Wayland.Protocol;
