@@ -27,6 +27,9 @@
               packages = (with pkgs; [
                 raylib
                 gnat gprbuild
+                (sbcl.withPackages (ps: with ps; [
+                  alexandria serapeum adopt plump
+                ]))
               ]) ++ (with adaPkgs; [
                 ada-language-server
               ]);
