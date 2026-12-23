@@ -2,7 +2,7 @@
 
 (defpackage :wayland-generator
   (:use :cl :alexandria :serapeum)
-  (:shadow #:type)
+  (:shadow #:type #:package-name)
   (:import-from :adopt)
   (:import-from :plump))
 
@@ -10,14 +10,20 @@
 
 
 
+(deftype wayland-type ()
+  `(member :int :uint :fixed :object :new-id :string :array :fd :enum))
+
 (defclass argument ()
   ((name :type string :reader name :initarg :name)
-   (type :type string :reader type :initarg :type)
+   (type :type wayland-type :reader type :initarg :type)
    (interface :type (or string null) :reader interface :initarg :interface)))
 
 (defun read-argument (node)
   (let ((name (plump:get-attribute node "name"))
-        (type (plump:get-attribute node "type"))
+        (type (~>> (plump:get-attribute node "type")
+                   (substitute #\- #\_)
+                   string-upcase
+                   make-keyword))
         (interface (plump:get-attribute node "interface")))
     (make-instance 'argument
                    :name name
@@ -114,7 +120,26 @@
 
 (defun type->ada (type)
   (etypecase-of wayland-type type
-    ((eql :))))
+    ((member :int :uint :fixed :string)
+     (adaify (symbol-name type)))
+    ;; TODO: references to the proper object types
+    ((member :object :new-id) "Object_Id")
+    ((eql :array) "Byte_Array")
+    ((eql :fd) "File_Descriptor")
+    ;; TODO: enums
+    ((eql :enum) "Uint")))
+
+(defun abstractp (role kind)
+  (or (and (eql role :client) (eql kind :event))
+      (and (eql role :server) (eql kind :request))))
+
+(defun abstract-interface-p (role interface)
+  (not (emptyp (ecase role
+                 (:client (events interface))
+                 (:server (requests interface))))))
+
+(defun package-name (role protocol-name)
+  (fmt "Wayland.Protocol.~a.~a" (role-name role) (adaify protocol-name)))
 
 
 
@@ -122,29 +147,71 @@
 (defvar *role* :client)
 
 (defmethod emit-specification ((message message))
-  (format *output* "   procedure ~a (Object : in out ~a~{; ~{~a : ~a~}~});~%"
+  (format *output* "   procedure ~a (Object : in out ~a~{; ~{~a : ~a~}~})~:[~; is abstract~];~%"
           (adaify (name message))
           (adaify (name (parent message)))
           (mapcar (lambda (arg)
                     (list (adaify (name arg)) (type->ada (type arg))))
-                  (arguments message))))
+                  (arguments message))
+          (abstractp *role* (kind message))))
 
 (defmethod emit-specification ((interface interface))
   (let ((name (adaify (name interface))))
-    (format *output* "   record ~a is abstract new Wayland_Object with null record;~%" name)
+    (format *output* "   type ~a is~:[~; abstract~] new Wayland_Object with null record;~%" name
+            (abstract-interface-p *role* interface))
     (loop for request in (requests interface) do
       (emit-specification request))
     (loop for event in (events interface) do
       (emit-specification event))
+    ;; TODO: enums
     (format *output* "   overriding procedure Dispatch (Object : in out ~a; Length : Word; Opcode : Word);~%~%" name)))
 
+(defmethod emit-body ((message message)))
+
+(defun emit-dispatcher (name messages)
+  (format *output* "   overriding procedure Dispatch (Object : in out ~a; Length : Word; Opcode : Word) is~%" name)
+  (format *output* "      Self   : ~a'Class renames ~a'Class (Object);~%" name name)
+  (format *output* "      Stream : Stream_Access renames Stream_Access (Object.Stream);~%")
+  (format *output* "   begin~%")
+  (format *output* "      case Opcode is~%")
+  (loop for message in messages do
+    (format *output* "         when ~a =>~%" (id message))
+    (format *output* "            Self.~a (~{Read_~a (Stream)~^, ~});~%~%"
+            (adaify (name message))
+            (mapcar (compose #'type->ada #'type) (arguments message))))
+  (format *output* "         when others =>~%")
+  (format *output* "           raise Unrecognized_Opcode;~%")
+  (format *output* "      end case;~%")
+  (format *output* "   end Dispatch;~%~%"))
+
+(defmethod emit-body ((interface interface))
+  (let ((name (adaify (name interface))))
+    (multiple-value-bind (concrete abstract) (ecase *role*
+                                               (:client (values (requests interface) (events interface)))
+                                               (:server (values (events interface) (requests interface))))
+      (loop for message in concrete do
+        (emit-body message))
+      (emit-dispatcher name abstract))))
+
+(defun emit-header () (format *output* "with Wayland.Protocol; use Wayland.Protocol;~%~%"))
+(defun emit-package-prologue (name bodyp) (format *output* "package~:[~; body~] ~a is~%" bodyp name))
+(defun emit-package-epilogue (name) (format *output* "end ~a;~%" name))
+
 (defmethod emit-specification ((protocol protocol))
-  (format *output* "with Wayland.Protocol; use Wayland.Protocol;~%~%")
-  (let ((package (fmt "Wayland.Protocol.~a.~a" (role-name *role*) (adaify (name protocol)))))
-    (format *output* "package ~a is~%" package)
+  (let ((package (package-name *role* (name protocol))))
+    (emit-header)
+    (emit-package-prologue package nil)
     (loop for interface in (interfaces protocol) do
       (emit-specification interface))
-    (format *output* "end ~a;~%" package)))
+    (emit-package-epilogue package)))
+
+(defmethod emit-body ((protocol protocol))
+  (let ((package (package-name *role* (name protocol))))
+    (emit-header)
+    (emit-package-prologue package t)
+    (loop for interface in (interfaces protocol) do
+      (emit-body interface))
+    (emit-package-epilogue package)))
 
 
 
