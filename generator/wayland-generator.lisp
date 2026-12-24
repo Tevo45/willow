@@ -59,12 +59,51 @@
                    :description (when description (plump:text description))
                    :arguments (mapcar #'read-argument arguments))))
 
+(defclass entry ()
+  ((name :type string :reader name :initarg :name)
+   (value :type integer :reader value :initarg :value)))
+
+(defmethod print-object ((self entry) stream)
+  (print-unreadable-object (self stream :type t :identity t)
+    (format stream "~a = ~a" (name self) (value self))))
+
+(defun parse-wayland-integer (string)
+  (cond
+    ((string-prefix-p "0x" string) (parse-integer (drop-prefix "0x" string) :radix 16))
+    (t (parse-integer string))))
+
+(defun read-entry (node)
+  (let ((name (plump:get-attribute node "name"))
+        (value (parse-wayland-integer (plump:get-attribute node "value"))))
+    (make-instance 'entry
+                   :name name
+                   :value value)))
+
+(defclass enum ()
+  ((name :type string :reader name :initarg :name)
+   (entries :type list :reader entries :initarg :entries)))
+
+(defmethod print-object ((self enum) stream)
+  (print-unreadable-object (self stream :type t :identity t)
+    (format stream "~a, ~a value~:p: (~{~a~^, ~})"
+            (name self)
+            (length (entries self))
+            (mapcar #'name (entries self)))))
+
+(defun read-enum (node)
+  (let ((name (plump:get-attribute node "name"))
+        (entries (plump:get-elements-by-tag-name node "entry")))
+    (make-instance 'enum
+                   :name name
+                   :entries (mapcar #'read-entry entries))))
+
 (defclass interface ()
   ((name :type string :reader name :initarg :name)
    (version :type string :reader version :initarg :version)
    (description :type (or string null) :reader description :initarg :description)
    (requests :type list :reader requests :initarg :requests)
-   (events :type list :reader events :initarg :events)))
+   (events :type list :reader events :initarg :events)
+   (enums :type enums :reader enums :initarg :enums)))
 
 (defmethod print-object ((self interface) stream)
   (print-unreadable-object (self stream :type t :identity t)
@@ -78,10 +117,12 @@
   (let* ((name (plump:get-attribute node "name"))
          (version (plump:get-attribute node "version"))
          (description (car (plump:get-elements-by-tag-name node "description")))
+         (enums (plump:get-elements-by-tag-name node "enum"))
          (interface (make-instance 'interface
                                    :name name
                                    :version version
-                                   :description (when description (plump:text description))))
+                                   :description (when description (plump:text description))
+                                   :enums (mapcar #'read-enum enums)))
          (messages (~>> (plump:children node)
                         (remove-if-not (lambda (node)
                                          (and (plump:element-p node)
@@ -155,15 +196,26 @@
                   (arguments message))
           (abstractp *role* (kind message))))
 
+(defmethod emit-specification ((enum enum))
+  (format *output* "   type ~a is (~{~a~^, ~});~%"
+          (adaify (name enum))
+          (mapcar (compose #'adaify #'name) (entries enum)))
+  (format *output* "   for ~a use~%" (adaify (name enum)))
+  (format *output* "     (~{~{~a => ~a~}~^,~%      ~});~%"
+          (mapcar (lambda (entry)
+                    (list (adaify (name entry)) (value entry)))
+                  (entries enum))))
+
 (defmethod emit-specification ((interface interface))
   (let ((name (adaify (name interface))))
     (format *output* "   type ~a is~:[~; abstract~] new Wayland_Object with null record;~%" name
             (abstract-interface-p *role* interface))
+    (loop for enum in (enums interface) do
+      (emit-specification enum))
     (loop for request in (requests interface) do
       (emit-specification request))
     (loop for event in (events interface) do
       (emit-specification event))
-    ;; TODO: enums
     (format *output* "   overriding procedure Dispatch (Object : in out ~a; Length : Word; Opcode : Word);~%~%" name)))
 
 (defmethod emit-body ((message message)))
