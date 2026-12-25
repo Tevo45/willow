@@ -16,6 +16,7 @@ package Wayland.Protocol is
 
    --  Primitive types
 
+   subtype String is Standard.String;
    type Byte is mod 2**8;
    type Word is mod 2**16;
    type Int is range -2**31 .. 2**31-1;
@@ -38,7 +39,7 @@ package Wayland.Protocol is
    procedure Write_Object_Id is new Write_Primitive (T => Object_Id);
 
    function Read_String (S : Stream_Access) return String;
-   function Read_Array (S : Stream_Access) return Byte_Array;
+   function Read_Byte_Array (S : Stream_Access) return Byte_Array;
 
    procedure Write_String (S : Stream_Access; Value : String);
    procedure Write_Array (S : Stream_Access; Value : Byte_Array);

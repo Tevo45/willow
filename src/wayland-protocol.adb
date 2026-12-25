@@ -158,7 +158,7 @@ package body Wayland.Protocol is
       return Data;
    end Read_String;
 
-   function Read_Array (S : Stream_Access) return Byte_Array is
+   function Read_Byte_Array (S : Stream_Access) return Byte_Array is
       Length  : Uint := Read_Uint (S);
       Padding : Uint := (4 - (Length mod 4)) mod 4;
       Junk    : Byte;
@@ -178,7 +178,7 @@ package body Wayland.Protocol is
 
          return Data;
       end;
-   end Read_Array;
+   end Read_Byte_Array;
 
    generic
       type Element_Type is private;
