@@ -198,6 +198,9 @@
     ;; TODO: enums
     ((eql :enum) "Uint")))
 
+(defun qualified (type)
+  (fmt "Standard.Wayland.Protocol.~a" type))
+
 (defun abstractp (role kind)
   (or (and (eql role :client) (eql kind :event))
       (and (eql role :server) (eql kind :request))))
@@ -241,7 +244,7 @@
           (adaify (name message))
           (adaify (name (parent message)))
           (mapcar (lambda (arg)
-                    (list (adaify (name arg)) (type->ada (type arg))))
+                    (list (adaify (name arg)) (qualified (type->ada (type arg)))))
                   (arguments message))
           (abstractp *role* (kind message))))
 
@@ -294,7 +297,7 @@
         (emit-body message))
       (emit-dispatcher name abstract))))
 
-(defun emit-header () (format *output* "with Wayland.Protocol; use Wayland.Protocol;~%~%"))
+(defun emit-header () (format *output* "with Wayland.Protocol;~%~%"))
 (defun emit-package-prologue (name bodyp) (format *output* "package~:[~; body~] ~a is~%" bodyp name))
 (defun emit-package-epilogue (name) (format *output* "end ~a;~%" name))
 
