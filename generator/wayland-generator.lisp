@@ -282,9 +282,13 @@
   (format *output* "      case Opcode is~%")
   (loop for message in messages do
     (format *output* "         when ~a =>~%" (id message))
-    (format *output* "            Self.~a (~{Read_~a (Stream)~^, ~});~%~%"
+    (format *output* "            Self.~a~:[~; (~{~{Read_~a (~:[Stream~;Object.Stream~])~}~^, ~})~];~%~%"
             (adaify (name message))
-            (mapcar (compose #'type->ada #'type) (arguments message))))
+            (arguments message)
+            (mapcar (lambda (arg)
+                      (list (type->ada (type arg))
+                            (eq :fd (type arg))))
+                    (arguments message))))
   (format *output* "         when others =>~%")
   (format *output* "           raise Unrecognized_Opcode;~%")
   (format *output* "      end case;~%")
