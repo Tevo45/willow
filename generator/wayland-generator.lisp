@@ -39,7 +39,7 @@
 (defclass message ()
   ((parent :type interface :reader parent :initarg :parent)
    (id :type integer :reader id :initarg :id)
-   (kind :type (member (:request :event)) :reader kind :initarg :kind)
+   (kind :type (member :request :event) :reader kind :initarg :kind)
    (name :type string :reader name :initarg :name)
    (description :type (or string null) :reader description :initarg :description)
    (arguments :type list :reader arguments :initarg :arguments)))
@@ -254,16 +254,18 @@
           (mapcar (partial #'entry-name enum) (entries enum)))
   (format *output* "   for ~a use~%" (enum-name (name enum)))
   (format *output* "     (~{~{~a => ~a~}~^,~%      ~});~%"
-          (mapcar (lambda (entry)
-                    (list (entry-name enum entry) (value entry)))
-                  (entries enum))))
+          (~>> (entries enum)
+               (sort _ #'< :key #'value)
+               (mapcar (lambda (entry)
+                         (list (entry-name enum entry) (value entry)))))))
 
 (defmethod emit-specification ((interface interface))
   (let ((name (adaify (name interface))))
-    (format *output* "   type ~a is~:[~; abstract~] new Wayland_Object with null record;~%" name
+    (format *output* "   type ~a is~:[~; abstract~] new Standard.Wayland.Protocol.Wayland_Object with null record;~%" name
             (abstract-interface-p *role* interface))
-    (loop for enum in (enums interface) do
-      (emit-specification enum))
+    ;; FIXME: group similar enums together
+    ;; (loop for enum in (enums interface) do
+    ;;   (emit-specification enum))
     (loop for request in (requests interface) do
       (emit-specification request))
     (loop for event in (events interface) do
