@@ -279,7 +279,7 @@
                    ((member :int :uint :fixed :object :new-id :enum) 4)
                    ((eql :fd) 0)
                    ((member :string :array)
-                    (fmt "4 + ~a'Length" (adaify (name arg)))))))
+                    (fmt "4 + (((~a'Length + 3) / 4) * 4)" (adaify (name arg)))))))
        (cons 8)
        (fmt "~{~a~^ + ~}")))
 
