@@ -272,7 +272,34 @@
       (emit-specification event))
     (format *output* "   overriding procedure Dispatch (Object : in out ~a; Length : Word; Opcode : Word);~%~%" name)))
 
-(defmethod emit-body ((message message)))
+(defun length-expression (message)
+  (~>> (arguments message)
+       (mapcar (lambda (arg)
+                 (etypecase-of wayland-type (type arg)
+                   ((member :int :uint :fixed :object :new-id :enum) 4)
+                   ((eql :fd) 0)
+                   ((member :string :array)
+                    (fmt "4 + ~a'Length" (adaify (name arg)))))))
+       (cons 8)
+       (fmt "~{~a~^ + ~}")))
+
+(defmethod emit-body ((message message))
+  (format *output* "   procedure ~a (Object : in out ~a~{; ~{~a : ~a~}~}) is~%"
+          (adaify (name message))
+          (adaify (name (parent message)))
+          (mapcar (lambda (arg)
+                    (list (adaify (name arg)) (qualified (type->ada (type arg)))))
+                  (arguments message)))
+  (format *output* "   begin~%")
+  (format *output* "      Write_Object_Id (Stream_Access (Object.Stream), Object.Id);~%")
+  (format *output* "      Word'Write (Stream_Access (Object.Stream), ~d);~%" (id message))
+  (format *output* "      Word'Write (Stream_Access (Object.Stream), ~a);~%" (length-expression message))
+  (loop for arg in (arguments message) do
+    (format *output* "      Write_~a (~:[Stream_Access (Object.Stream)~;Object.Stream~], ~a);~%"
+            (type->ada (type arg))
+            (eql :fd (type arg))
+            (adaify (name arg))))
+  (format *output* "   end ~a;~%~%" (adaify (name message))))
 
 (defun emit-dispatcher (name messages)
   (format *output* "   overriding procedure Dispatch (Object : in out ~a; Length : Word; Opcode : Word) is~%" name)
