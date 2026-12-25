@@ -1,10 +1,13 @@
 ;;;; a very blockheaded Wayland protocol binding generator
 
 (defpackage :wayland-generator
+  (:export #:main)
   (:use :cl :alexandria :serapeum)
   (:shadow #:type #:package-name)
   (:import-from :adopt)
-  (:import-from :plump))
+  (:import-from :plump)
+  (:import-from :trivial-indent)
+  (:import-from :with-user-abort #:with-user-abort #:user-abort))
 
 (in-package :wayland-generator)
 
@@ -12,6 +15,9 @@
 
 (deftype wayland-type ()
   `(member :int :uint :fixed :object :new-id :string :array :fd :enum))
+
+(deftype wayland-role ()
+  `(member :client :server))
 
 (defclass argument ()
   ((name :type string :reader name :initarg :name)
@@ -155,7 +161,29 @@
 
 
 
-(defun adaify (string) (fmt "~:(~a~)" string))
+(defparameter *keywords*
+  '("abort" "abs" "abstract" "accept" "access" "aliased" "all" "and" "array" "at"
+    "begin" "body"
+    "case" "constant" "declare" "delay" "delta" "digits" "do"
+    "else" "elsif" "end" "entry" "exception" "exit"
+    "for" "function"
+    "generic" "goto"
+    "if" "in" "interface" "is"
+    "limited" "loop"
+    "mod"
+    "new" "not" "null"
+    "of" "or" "others" "out" "overriding"
+    "package" "parallel" "pragma" "private" "procedure" "protected"
+    "raise" "range" "record" "rem" "renames" "requeue" "return" "reverse"
+    "select" "separate" "some" "subtype" "synchronized"
+    "tagged" "task" "terminate" "then" "type"
+    "until" "use"
+    "when" "while" "with"
+    "xor"))
+
+(defun adaify (string)
+  (~>> (fmt "~:(~a~)~:[~;_Value~]" string (member (string-downcase string) *keywords* :test #'string=))
+       (string-trim #(#\_))))
 
 (defun role-name (role) (adaify (symbol-name role)))
 
@@ -182,6 +210,27 @@
 (defun package-name (role protocol-name)
   (fmt "Wayland.Protocol.~a.~a" (role-name role) (adaify protocol-name)))
 
+(defun package-file-name (role protocol-name)
+  (~>> (package-name role protocol-name)
+       (substitute #\- #\.)
+       string-downcase))
+
+(defun specification-pathname (role protocol-name)
+  (make-pathname :name (package-file-name role protocol-name)
+                 :type "ads"
+                 :version nil))
+
+(defun body-pathname (role protocol-name)
+  (make-pathname :name (package-file-name role protocol-name)
+                 :type "adb"
+                 :version nil))
+
+(defun entry-name (enum entry)
+  (adaify (fmt "~a_~a" (name enum) (name entry))))
+
+(defun enum-name (name)
+  (adaify (fmt "~a_Type" name)))
+
 
 
 (defvar *output* *standard-output*)
@@ -198,12 +247,12 @@
 
 (defmethod emit-specification ((enum enum))
   (format *output* "   type ~a is (~{~a~^, ~});~%"
-          (adaify (name enum))
-          (mapcar (compose #'adaify #'name) (entries enum)))
-  (format *output* "   for ~a use~%" (adaify (name enum)))
+          (enum-name (name enum))
+          (mapcar (partial #'entry-name enum) (entries enum)))
+  (format *output* "   for ~a use~%" (enum-name (name enum)))
   (format *output* "     (~{~{~a => ~a~}~^,~%      ~});~%"
           (mapcar (lambda (entry)
-                    (list (adaify (name entry)) (value entry)))
+                    (list (entry-name enum entry) (value entry)))
                   (entries enum))))
 
 (defmethod emit-specification ((interface interface))
@@ -266,6 +315,71 @@
     (emit-package-epilogue package)))
 
 
+
+(indent:define-indentation adopt:make-option (4 &body))
+
+(defparameter *ui*
+  (adopt:make-interface
+   :name "wayland-generator"
+   :summary "generate Ada bindings for Wayland protocols"
+   :usage "[OPTIONS] xml"
+   :help "An Ada binding generator for Wayland protocols, in the spirit of wayland-scanner and similar. This is currently developed as part of the Willow compositor, and outputs code that assumes it is being compiled within that codebase; it is, therefore, likely not to be very helpful for other projects seeking Wayland Ada bindings, at least as-is. Patches welcome!"
+   :contents (list (adopt:make-option 'help
+                     :long "help" :short #\h
+                     :help "Display help and exit."
+                     :reduce (constantly t))
+                   (adopt:make-option 'name
+                     :parameter "NAME"
+                     :long "name" :short #\n
+                     :initial-value nil
+                     :help "The name of the protocol (defaults to the file name of the specification, minus extension)."
+                     :reduce #'adopt:last)
+                   (adopt:make-option 'output
+                     :parameter "DIRECTORY"
+                     :long "output" :short #\o
+                     :initial-value (make-pathname :directory '(:relative) :name nil :type nil :version nil)
+                     :reduce #'adopt:last
+                     :help "The directory under which to output the bindings"
+                     :key #'uiop:ensure-directory-pathname)
+                   (adopt:make-option 'role
+                     :parameter "ROLE"
+                     :long "role" :short #\r
+                     :initial-value nil
+                     :help "The role for which to generate bindings (i.e. server or client, or both). This is a required option."
+                     :reduce (flip #'cons)
+                     :key (compose (op (the wayland-role _)) #'make-keyword #'string-upcase)))))
+
+(defun run (xml-file name output roles)
+  (let ((protocol (read-protocol name (plump:parse xml-file)))
+        (*default-pathname-defaults* output))
+    (ensure-directories-exist output)
+    (loop for *role* in roles do
+      (with-open-file (*output* (specification-pathname *role* name) :direction :output :if-exists :supersede)
+        (emit-specification protocol))
+      (with-open-file (*output* (body-pathname *role* name) :direction :output :if-exists :supersede)
+        (emit-body protocol)))))
+
+(defun main ()
+  (handler-case
+      (with-user-abort
+        (multiple-value-bind (arguments options) (adopt:parse-options *ui*)
+          (when (gethash 'help options)
+            (adopt:print-help-and-exit *ui*))
+          (unless (gethash 'role options)
+            (format *error-output* "Please specify at least one role!~%~%")
+            (adopt:print-help-and-exit *ui* :exit-code 1))
+          (if (not (length= 1 arguments))
+              (adopt:print-help-and-exit *ui* :exit-code 1)
+              (destructuring-bind (xml-file) arguments
+                (let ((xml-file (pathname xml-file)))
+                  (run xml-file
+                       (or (gethash 'name options) (pathname-name xml-file))
+                       (gethash 'output options)
+                       (gethash 'role options)))))))
+    (error (e)
+      (adopt:print-error-and-exit e))
+    (user-abort ()
+      (adopt:exit 1))))
 
 (comment
   (defparameter *wayland.xml* #p"/gnu/store/zlgqphv489psnwm590ay7gcxv282qj21-wayland-1.24.0/share/wayland/wayland.xml")

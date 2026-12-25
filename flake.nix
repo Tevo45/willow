@@ -28,7 +28,7 @@
                 raylib
                 gnat gprbuild
                 (sbcl.withPackages (ps: with ps; [
-                  alexandria serapeum adopt plump
+                  alexandria serapeum adopt plump trivial-indent with-user-abort
                 ]))
               ]) ++ (with adaPkgs; [
                 ada-language-server
