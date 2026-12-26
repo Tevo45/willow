@@ -170,8 +170,9 @@
                                  (incf (gethash dependency acc 0)))
                                acc)
                              interfaces
-                             :initial-value (make-hash-table :test #'equal))))
-    (nlet rec ((queue (remove-if (op (> (gethash _ in-degrees 0) 0)) interfaces))
+                             :initial-value (make-hash-table :test #'equal)))
+         (initial-queue (remove-if (op (> (gethash (name _) in-degrees 0) 0)) interfaces)))
+    (nlet rec ((queue initial-queue)
                (result nil))
       (if (null queue)
           result
