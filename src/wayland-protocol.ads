@@ -81,6 +81,10 @@ package Wayland.Protocol is
 
    type Direction_Type is (Input, Output, Undefined);
 
+   --  FIXME: from https://wayland.freedesktop.org/docs/book/Protocol.html:
+   --     "Clients and compositors should queue incoming data until they have
+   --      whole messages to process, as file descriptors may arrive earlier or
+   --      later than the corresponding data bytes."
    type Wayland_Stream_Type is new Root_Stream_Type with record
       Role    : Stream_Role;
       Socket  : File_Descriptor;
