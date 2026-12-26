@@ -25,6 +25,17 @@
    (interface :type (or string null) :reader interface :initarg :interface)
    (enum :type (or string null) :reader enum :initarg :enum)))
 
+(defun normalize-name (name) (fmt "~:(~a~)" (string-downcase name)))
+
+(defmethod depends-on ((self argument))
+  (when-let (referencer (or (interface self) (enum self)))
+    (when (string-contains-p "." referencer)
+      (~>> referencer
+           (split-sequence #\.)
+           car
+           normalize-name
+           list))))
+
 (defun read-argument (node)
   (let* ((name (plump:get-attribute node "name"))
          (enum (plump:get-attribute node "enum"))
@@ -36,7 +47,7 @@
                    :enum))
          (interface (plump:get-attribute node "interface")))
     (make-instance 'argument
-                   :name name
+                   :name (normalize-name name)
                    :type type
                    :interface interface
                    :enum enum)))
@@ -56,6 +67,9 @@
             (name self)
             (mapcar (juxt #'name #'type) (arguments self)))))
 
+(defmethod depends-on ((self message))
+  (mapcan #'depends-on (arguments self)))
+
 (defun read-message (id node)
   (let ((kind (make-keyword (string-upcase (plump:tag-name node))))
         (name (plump:get-attribute node "name"))
@@ -64,7 +78,7 @@
     (make-instance 'message
                    :id id
                    :kind kind
-                   :name name
+                   :name (normalize-name name)
                    :description (when description (plump:text description))
                    :arguments (mapcar #'read-argument arguments))))
 
@@ -85,7 +99,7 @@
   (let ((name (plump:get-attribute node "name"))
         (value (parse-wayland-integer (plump:get-attribute node "value"))))
     (make-instance 'entry
-                   :name name
+                   :name (normalize-name name)
                    :value value)))
 
 (defclass enum ()
@@ -102,8 +116,9 @@
 (defun read-enum (node)
   (let ((name (plump:get-attribute node "name"))
         (entries (plump:get-elements-by-tag-name node "entry")))
+    ;; TODO: bitfields
     (make-instance 'enum
-                   :name name
+                   :name (normalize-name name)
                    :entries (mapcar #'read-entry entries))))
 
 (defclass interface ()
@@ -112,35 +127,61 @@
    (description :type (or string null) :reader description :initarg :description)
    (requests :type list :reader requests :initarg :requests)
    (events :type list :reader events :initarg :events)
-   (enums :type enums :reader enums :initarg :enums)))
+   (enums :type list :reader enums :initarg :enums)
+   (depends-on :type list :reader depends-on :initarg :depends-on)))
 
 (defmethod print-object ((self interface) stream)
   (print-unreadable-object (self stream :type t :identity t)
-    (format stream "~a, version ~a, ~d request~:p, ~d event~:p"
+    (format stream "~a, version ~a, ~d request~:p, ~d event~:p~:[~;, depends on ~:*~{~a~^, ~}~]"
             (name self)
             (version self)
             (length (requests self))
-            (length (events self)))))
+            (length (events self))
+            (depends-on self))))
 
 (defun read-interface (node)
   (let* ((name (plump:get-attribute node "name"))
          (version (plump:get-attribute node "version"))
          (description (car (plump:get-elements-by-tag-name node "description")))
-         (enums (plump:get-elements-by-tag-name node "enum"))
+         (enums (mapcar #'read-enum (plump:get-elements-by-tag-name node "enum")))
          (messages (~>> (plump:children node)
                         (remove-if-not (lambda (node)
                                          (and (plump:element-p node)
                                               (let ((name (plump:tag-name node)))
                                                 (or (string= name "request")
                                                     (string= name "event"))))))
-                        (map 'list #'read-message (iota (length (plump:children node)))))))
+                        (map 'list #'read-message (iota (length (plump:children node))))))
+         (depends-on (~> (mapcan #'depends-on messages)
+                         (remove-if #'null _)
+                         (remove-duplicates :test #'string=))))
     (make-instance 'interface
-                   :name name
+                   :name (normalize-name name)
                    :version version
                    :description (when description (plump:text description))
-                   :enums (mapcar #'read-enum enums)
+                   :enums enums
                    :requests (remove-if-not (partial #'eq :request) messages :key #'kind)
-                   :events (remove-if-not (partial #'eq :event) messages :key #'kind))))
+                   :events (remove-if-not (partial #'eq :event) messages :key #'kind)
+                   :depends-on depends-on)))
+
+(defun sort-interfaces (interfaces)
+  (let* ((by-name (set-hash-table interfaces :test #'equal :key #'name))
+         (in-degrees (reduce (lambda (acc interface)
+                               (loop for dependency in (depends-on interface) do
+                                 (incf (gethash dependency acc 0)))
+                               acc)
+                             interfaces
+                             :initial-value (make-hash-table :test #'equal))))
+    (nlet rec ((queue (remove-if (op (> (gethash _ in-degrees 0) 0)) interfaces))
+               (result nil))
+      (if (null queue)
+          result
+          (destructuring-bind (node &rest more-nodes) queue
+            (rec (loop for dependency in (depends-on node)
+                       if (zerop (decf (gethash dependency in-degrees)))
+                         collect (gethash dependency by-name) into new-nodes
+                       finally
+                          (return (append more-nodes new-nodes)))
+                 (cons node result)))))))
 
 (defclass protocol ()
   ((name :type string :reader name :initarg :name)
@@ -156,9 +197,9 @@
          (copyright (car (plump:get-elements-by-tag-name protocol "copyright")))
          (interfaces (plump:get-elements-by-tag-name protocol "interface")))
     (make-instance 'protocol
-                   :name name
+                   :name (normalize-name name)
                    :copyright (when copyright (plump:text copyright))
-                   :interfaces (mapcar #'read-interface interfaces))))
+                   :interfaces (sort-interfaces (mapcar #'read-interface interfaces)))))
 
 
 
@@ -240,6 +281,8 @@
 
 (defvar *output* *standard-output*)
 (defvar *role* :client)
+
+;; It would be neat if we could have the templates on external Ada files, rather than inside format strings
 
 (defmethod emit-specification ((message message))
   (format *output* "      procedure ~a (Object : in out Proxy~{; ~{~a : ~a~}~})~:[~; is abstract~];~%"
