@@ -96,14 +96,12 @@
             (length (entries self))
             (mapcar #'name (entries self)))))
 
-(defun read-enum (node &rest more-nodes)
+(defun read-enum (node)
   (let ((name (plump:get-attribute node "name"))
-        (entries (~>> (cons node more-nodes)
-                      (mapcan (op (plump:get-elements-by-tag-name _ "entry"))))))
+        (entries (plump:get-elements-by-tag-name node "entry")))
     (make-instance 'enum
                    :name name
-                   :entries (~> (mapcar #'read-entry entries)
-                                (remove-duplicates :test #'equalp :key (juxt #'name #'value))))))
+                   :entries (mapcar #'read-entry entries))))
 
 (defclass interface ()
   ((name :type string :reader name :initarg :name)
@@ -125,10 +123,12 @@
   (let* ((name (plump:get-attribute node "name"))
          (version (plump:get-attribute node "version"))
          (description (car (plump:get-elements-by-tag-name node "description")))
+         (enums (plump:get-elements-by-tag-name node "enum"))
          (interface (make-instance 'interface
                                    :name name
                                    :version version
-                                   :description (when description (plump:text description))))
+                                   :description (when description (plump:text description))
+                                   :enums (mapcar #'read-enum enums)))
          (messages (~>> (plump:children node)
                         (remove-if-not (lambda (node)
                                          (and (plump:element-p node)
@@ -144,8 +144,7 @@
 (defclass protocol ()
   ((name :type string :reader name :initarg :name)
    (copyright :type (or string null) :reader copyright :initarg :copyright)
-   (interfaces :type list :reader interfaces :initarg :interfaces)
-   (enums :type list :reader enums :initarg :enums)))
+   (interfaces :type list :reader interfaces :initarg :interfaces)))
 
 (defmethod print-object ((self protocol) stream)
   (print-unreadable-object (self stream :type t :identity t)
@@ -154,14 +153,11 @@
 (defun read-protocol (name root)
   (let* ((protocol (car (plump:get-elements-by-tag-name root "protocol")))
          (copyright (car (plump:get-elements-by-tag-name protocol "copyright")))
-         (interfaces (plump:get-elements-by-tag-name protocol "interface"))
-         (enums (~> (plump:get-elements-by-tag-name protocol "enum")
-                    (assort :key (op (plump:get-attribute _ "name")) :test #'string=))))
+         (interfaces (plump:get-elements-by-tag-name protocol "interface")))
     (make-instance 'protocol
                    :name name
                    :copyright (when copyright (plump:text copyright))
-                   :interfaces (mapcar #'read-interface interfaces)
-                   :enums (mapcar (partial #'apply #'read-enum) enums))))
+                   :interfaces (mapcar #'read-interface interfaces))))
 
 
 
@@ -244,20 +240,19 @@
 (defvar *role* :client)
 
 (defmethod emit-specification ((message message))
-  (format *output* "   procedure ~a (Object : in out ~a~{; ~{~a : ~a~}~})~:[~; is abstract~];~%"
+  (format *output* "      procedure ~a (Object : in out Proxy~{; ~{~a : ~a~}~})~:[~; is abstract~];~%"
           (adaify (name message))
-          (adaify (name (parent message)))
           (mapcar (lambda (arg)
                     (list (adaify (name arg)) (qualified (type->ada (type arg)))))
                   (arguments message))
           (abstractp *role* (kind message))))
 
 (defmethod emit-specification ((enum enum))
-  (format *output* "   type ~a is (~{~a~^, ~});~%"
+  (format *output* "      type ~a is (~{~a~^, ~});~%"
           (enum-name (name enum))
           (mapcar (partial #'entry-name enum) (entries enum)))
-  (format *output* "   for ~a use~%" (enum-name (name enum)))
-  (format *output* "     (~{~{~a => ~a~}~^,~%      ~});~%~%"
+  (format *output* "      for ~a use~%" (enum-name (name enum)))
+  (format *output* "        (~{~{~a => ~a~}~^,~%         ~});~%~%"
           (~>> (entries enum)
                (sort _ #'< :key #'value)
                (mapcar (lambda (entry)
@@ -265,13 +260,21 @@
 
 (defmethod emit-specification ((interface interface))
   (let ((name (adaify (name interface))))
-    (format *output* "   type ~a is~:[~; abstract~] new Standard.Wayland.Protocol.Wayland_Object with null record;~%" name
+    (format *output* "   package ~a is~%" name)
+    (format *output* "      type Proxy is~:[~; abstract~] new Standard.Wayland.Protocol.Wayland_Object with null record;~%~%"
             (abstract-interface-p *role* interface))
-    (loop for request in (requests interface) do
-      (emit-specification request))
-    (loop for event in (events interface) do
-      (emit-specification event))
-    (format *output* "   overriding procedure Dispatch (Object : in out ~a; Length : Word; Opcode : Word);~%~%" name)))
+    (loop for enum in (enums interface) do
+      (emit-specification enum))
+    (when-let (requests (requests interface))
+      (loop for request in requests do
+        (emit-specification request))
+      (format *output* "~%"))
+    (when-let (events (events interface))
+      (loop for event in events do
+        (emit-specification event))
+      (format *output* "~%"))
+    (format *output* "      overriding procedure Dispatch (Object : in out Proxy; Length : Word; Opcode : Word);~%")
+    (format *output* "   end ~a;~%~%" name)))
 
 (defun length-expression (message)
   (~>> (arguments message)
@@ -285,51 +288,52 @@
        (fmt "~{~a~^ + ~}")))
 
 (defmethod emit-body ((message message))
-  (format *output* "   procedure ~a (Object : in out ~a~{; ~{~a : ~a~}~}) is~%"
+  (format *output* "      procedure ~a (Object : in out Proxy~{; ~{~a : ~a~}~}) is~%"
           (adaify (name message))
-          (adaify (name (parent message)))
           (mapcar (lambda (arg)
                     (list (adaify (name arg)) (qualified (type->ada (type arg)))))
                   (arguments message)))
-  (format *output* "   begin~%")
-  (format *output* "      Write_Object_Id (Stream_Access (Object.Stream), Object.Id);~%")
-  (format *output* "      Word'Write (Stream_Access (Object.Stream), ~d);~%" (id message))
-  (format *output* "      Word'Write (Stream_Access (Object.Stream), ~a);~%" (length-expression message))
+  (format *output* "      begin~%")
+  (format *output* "         Write_Object_Id (Stream_Access (Object.Stream), Object.Id);~%")
+  (format *output* "         Word'Write (Stream_Access (Object.Stream), ~d);~%" (id message))
+  (format *output* "         Word'Write (Stream_Access (Object.Stream), ~a);~%" (length-expression message))
   (loop for arg in (arguments message) do
-    (format *output* "      Write_~a (~:[Stream_Access (Object.Stream)~;Object.Stream~], ~a);~%"
+    (format *output* "         Write_~a (~:[Stream_Access (Object.Stream)~;Object.Stream~], ~a);~%"
             (type->ada (type arg))
             (eql :fd (type arg))
             (adaify (name arg))))
-  (format *output* "   end ~a;~%~%" (adaify (name message))))
+  (format *output* "      end ~a;~%~%" (adaify (name message))))
 
-(defun emit-dispatcher (name messages)
-  (format *output* "   overriding procedure Dispatch (Object : in out ~a; Length : Word; Opcode : Word) is~%" name)
-  (format *output* "      Self   : ~a'Class renames ~a'Class (Object);~%" name name)
-  (format *output* "      Stream : Stream_Access renames Stream_Access (Object.Stream);~%")
-  (format *output* "   begin~%")
-  (format *output* "      case Opcode is~%")
+(defun emit-dispatcher (messages)
+  (format *output* "      overriding procedure Dispatch (Object : in out Proxy; Length : Word; Opcode : Word) is~%")
+  (format *output* "         Self   : Proxy'Class renames Proxy'Class (Object);~%")
+  (format *output* "         Stream : Stream_Access renames Stream_Access (Object.Stream);~%")
+  (format *output* "      begin~%")
+  (format *output* "         case Opcode is~%")
   (loop for message in messages do
-    (format *output* "         when ~a =>~%" (id message))
-    (format *output* "            Self.~a~:[~; (~{~{Read_~a (~:[Stream~;Object.Stream~])~}~^, ~})~];~%~%"
+    (format *output* "            when ~a =>~%" (id message))
+    (format *output* "               Self.~a~:[~; (~{~{Read_~a (~:[Stream~;Object.Stream~])~}~^, ~})~];~%~%"
             (adaify (name message))
             (arguments message)
             (mapcar (lambda (arg)
                       (list (type->ada (type arg))
                             (eq :fd (type arg))))
                     (arguments message))))
-  (format *output* "         when others =>~%")
-  (format *output* "           raise Unrecognized_Opcode;~%")
-  (format *output* "      end case;~%")
-  (format *output* "   end Dispatch;~%~%"))
+  (format *output* "            when others =>~%")
+  (format *output* "              raise Unrecognized_Opcode;~%")
+  (format *output* "         end case;~%")
+  (format *output* "      end Dispatch;~%"))
 
 (defmethod emit-body ((interface interface))
   (let ((name (adaify (name interface))))
     (multiple-value-bind (concrete abstract) (ecase *role*
                                                (:client (values (requests interface) (events interface)))
                                                (:server (values (events interface) (requests interface))))
+      (format *output* "   package body ~a is~%" name)
       (loop for message in concrete do
         (emit-body message))
-      (emit-dispatcher name abstract))))
+      (emit-dispatcher abstract)
+      (format *output* "   end ~a;~%~%" name))))
 
 (defun emit-header () (format *output* "with Wayland.Protocol;~%~%"))
 (defun emit-package-prologue (name bodyp) (format *output* "package~:[~; body~] ~a is~%" bodyp name))
@@ -339,8 +343,6 @@
   (let ((package (package-name *role* (name protocol))))
     (emit-header)
     (emit-package-prologue package nil)
-    (loop for enum in (enums protocol) do
-      (emit-specification enum))
     (loop for interface in (interfaces protocol) do
       (emit-specification interface))
     (emit-package-epilogue package)))

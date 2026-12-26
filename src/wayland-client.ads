@@ -13,7 +13,7 @@ package Wayland.Client is
 
    --  Display
 
-   type Client_Display is new Wayland.Protocol.Client.Wayland.Wl_Display with null record;
+   type Client_Display is new Wayland.Protocol.Client.Wayland.Wl_Display.Proxy with null record;
    --  type Client_Display_Access is access Client_Display;
 
    overriding procedure Error
