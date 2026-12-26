@@ -358,14 +358,19 @@
   (format *output* "         case Opcode is~%")
   (loop for message in messages do
     (format *output* "            when ~a =>~%" (id message))
-    ;; FIXME: Ada argument evaluation order is unspecified!
-    (format *output* "               Self.~a~@[ (~{~{~@[~a'Val (~]Read_~a (~:[Stream~;Object.Stream~])~0@*~@[)~]~0^~}~^, ~})~];~%~%" ; gnarly!
+    (format *output* "               declare~%")
+    (loop for arg in (arguments message) do
+      (format *output* "                  ~a : ~a := ~@[~a'Val (~]Read_~a(~:[Stream~;Object.Stream~])~3:*~@[)~];~%"
+              (adaify (name arg))
+              (qualified arg (arg-type->ada arg t))
+              (when (enum arg) (arg-type->ada arg t))
+              (arg-type->ada arg)
+              (eq :fd (type arg))))
+    (format *output* "               begin~%")
+    (format *output* "                  Self.~a~@[ (~{~a~^, ~})~];~%"
             (adaify (name message))
-            (mapcar (lambda (arg)
-                      (list (when (enum arg) (arg-type->ada arg t))
-                            (arg-type->ada arg)
-                            (eq :fd (type arg))))
-                    (arguments message))))
+            (mapcar (compose #'adaify #'name) (arguments message)))
+    (format *output* "               end;~%~%"))
   (format *output* "            when others =>~%")
   (format *output* "              Standard.Wayland.Protocol.Raise_Unrecognized_Opcode (Object, Opcode);~%")
   (format *output* "         end case;~%")
