@@ -27,6 +27,8 @@
               packages = (with pkgs; [
                 raylib
                 gnat gprbuild
+                pkg-config
+                wayland-scanner
                 (sbcl.withPackages (ps: with ps; [
                   alexandria serapeum adopt plump trivial-indent with-user-abort
                 ]))
