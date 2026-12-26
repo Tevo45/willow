@@ -146,12 +146,13 @@ package body Wayland.Protocol is
    function Read_String (S : Stream_Access) return String is
       Length  : Uint := Read_Uint (S);
       Padding : Uint := (4 - (Length mod 4)) mod 4;
-      Data    : String (1 .. Natural (Length));
+      Data    : String (1 .. Natural (Length - 1));
       Junk    : Byte;
    begin
       String'Read (S, Data);
 
-      for I in 1 .. Padding loop
+      --  This also swallows the null terminator at the end
+      for I in 0 .. Padding loop
          Byte'Read (S, Junk);
       end loop;
 
@@ -180,33 +181,27 @@ package body Wayland.Protocol is
       end;
    end Read_Byte_Array;
 
-   generic
-      type Element_Type is private;
-      type Index_Type is (<>);
-      type Array_Type is array (Index_Type range <>) of Element_Type;
-   procedure Write_Aggregate (S : Stream_Access; Value : Array_Type);
-
-   procedure Write_Aggregate (S : Stream_Access; Value : Array_Type) is
-      Padding : Uint := (4 - (Value'Length mod 4)) mod 4;
+   procedure Write_String (S : Stream_Access; Value : String) is
+      Padding : Uint := (4 - ((Value'Length + 1) mod 4)) mod 4;
    begin
       Write_Uint (S, Value'Length);
-      Array_Type'Write (S, Value);
+      String'Write (S, Value);
+      Byte'Write (S, 0);
 
       for I in 1 .. Padding loop
          Byte'Write (S, 0);
       end loop;
-   end Write_Aggregate;
-
-   procedure Write_String (S : Stream_Access; Value : String) is
-      procedure Impl is new Write_Aggregate (Character, Positive, String);
-   begin
-      Impl (S, Value);
    end Write_String;
 
    procedure Write_Array (S : Stream_Access; Value : Byte_Array) is
-      procedure Impl is new Write_Aggregate (Byte, Uint, Byte_Array);
+      Padding : Uint := (4 - (Value'Length mod 4)) mod 4;
    begin
-      Impl (S, Value);
+      Write_Uint (S, Value'Length);
+      Byte_Array'Write (S, Value);
+
+      for I in 1 .. Padding loop
+         Byte'Write (S, 0);
+      end loop;
    end Write_Array;
 
    function Read_File_Descriptor (S : Wayland_Stream_Access) return File_Descriptor is

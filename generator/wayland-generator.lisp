@@ -326,7 +326,9 @@
                    ((member :int :uint :fixed :object :new-id) 4)
                    ((eql :fd) 0)
                    ((member :string :array)
-                    (fmt "4 + (((~a'Length + 3) / 4) * 4)" (adaify (name arg)))))))
+                    (fmt "4 + (((~a'Length + ~:[3~;4~]) / 4) * 4)"
+                         (adaify (name arg))
+                         (eql (type arg) :string))))))
        (cons 8)
        (fmt "~{~a~^ + ~}")))
 
@@ -356,6 +358,7 @@
   (format *output* "         case Opcode is~%")
   (loop for message in messages do
     (format *output* "            when ~a =>~%" (id message))
+    ;; FIXME: Ada argument evaluation order is unspecified!
     (format *output* "               Self.~a~@[ (~{~{~@[~a'Val (~]Read_~a (~:[Stream~;Object.Stream~])~0@*~@[)~]~0^~}~^, ~})~];~%~%" ; gnarly!
             (adaify (name message))
             (mapcar (lambda (arg)
