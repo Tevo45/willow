@@ -142,23 +142,20 @@
          (version (plump:get-attribute node "version"))
          (description (car (plump:get-elements-by-tag-name node "description")))
          (enums (mapcar #'read-enum (plump:get-elements-by-tag-name node "enum")))
-         (messages (~>> (plump:children node)
-                        (remove-if-not (lambda (node)
-                                         (and (plump:element-p node)
-                                              (let ((name (plump:tag-name node)))
-                                                (or (string= name "request")
-                                                    (string= name "event"))))))
-                        (map 'list #'read-message (iota (length (plump:children node))))))
-         (depends-on (~> (mapcan #'depends-on messages)
-                         (remove-if #'null _)
-                         (remove-duplicates :test #'string=))))
+         (indexes (iota (length (plump:children node))))
+         (requests (mapcar #'read-message indexes (plump:get-elements-by-tag-name node "request")))
+         (events (mapcar #'read-message indexes (plump:get-elements-by-tag-name node "event")))
+         (depends-on (~>> (append requests events)
+                          (mapcan #'depends-on)
+                          (remove-if #'null)
+                          (remove-duplicates _ :test #'string=))))
     (make-instance 'interface
                    :name (normalize-name name)
                    :version version
                    :description (when description (plump:text description))
                    :enums enums
-                   :requests (remove-if-not (partial #'eq :request) messages :key #'kind)
-                   :events (remove-if-not (partial #'eq :event) messages :key #'kind)
+                   :requests requests
+                   :events events
                    :depends-on depends-on)))
 
 (defun sort-interfaces (interfaces)
