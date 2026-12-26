@@ -96,12 +96,14 @@
             (length (entries self))
             (mapcar #'name (entries self)))))
 
-(defun read-enum (node)
+(defun read-enum (node &rest more-nodes)
   (let ((name (plump:get-attribute node "name"))
-        (entries (plump:get-elements-by-tag-name node "entry")))
+        (entries (~>> (cons node more-nodes)
+                      (mapcan (op (plump:get-elements-by-tag-name _ "entry"))))))
     (make-instance 'enum
                    :name name
-                   :entries (mapcar #'read-entry entries))))
+                   :entries (~> (mapcar #'read-entry entries)
+                                (remove-duplicates :test #'equalp :key (juxt #'name #'value))))))
 
 (defclass interface ()
   ((name :type string :reader name :initarg :name)
@@ -123,12 +125,10 @@
   (let* ((name (plump:get-attribute node "name"))
          (version (plump:get-attribute node "version"))
          (description (car (plump:get-elements-by-tag-name node "description")))
-         (enums (plump:get-elements-by-tag-name node "enum"))
          (interface (make-instance 'interface
                                    :name name
                                    :version version
-                                   :description (when description (plump:text description))
-                                   :enums (mapcar #'read-enum enums)))
+                                   :description (when description (plump:text description))))
          (messages (~>> (plump:children node)
                         (remove-if-not (lambda (node)
                                          (and (plump:element-p node)
@@ -144,7 +144,8 @@
 (defclass protocol ()
   ((name :type string :reader name :initarg :name)
    (copyright :type (or string null) :reader copyright :initarg :copyright)
-   (interfaces :type list :reader interfaces :initarg :interfaces)))
+   (interfaces :type list :reader interfaces :initarg :interfaces)
+   (enums :type list :reader enums :initarg :enums)))
 
 (defmethod print-object ((self protocol) stream)
   (print-unreadable-object (self stream :type t :identity t)
@@ -153,11 +154,14 @@
 (defun read-protocol (name root)
   (let* ((protocol (car (plump:get-elements-by-tag-name root "protocol")))
          (copyright (car (plump:get-elements-by-tag-name protocol "copyright")))
-         (interfaces (plump:get-elements-by-tag-name protocol "interface")))
+         (interfaces (plump:get-elements-by-tag-name protocol "interface"))
+         (enums (~> (plump:get-elements-by-tag-name protocol "enum")
+                    (assort :key (op (plump:get-attribute _ "name")) :test #'string=))))
     (make-instance 'protocol
                    :name name
                    :copyright (when copyright (plump:text copyright))
-                   :interfaces (mapcar #'read-interface interfaces))))
+                   :interfaces (mapcar #'read-interface interfaces)
+                   :enums (mapcar (partial #'apply #'read-enum) enums))))
 
 
 
@@ -253,7 +257,7 @@
           (enum-name (name enum))
           (mapcar (partial #'entry-name enum) (entries enum)))
   (format *output* "   for ~a use~%" (enum-name (name enum)))
-  (format *output* "     (~{~{~a => ~a~}~^,~%      ~});~%"
+  (format *output* "     (~{~{~a => ~a~}~^,~%      ~});~%~%"
           (~>> (entries enum)
                (sort _ #'< :key #'value)
                (mapcar (lambda (entry)
@@ -263,9 +267,6 @@
   (let ((name (adaify (name interface))))
     (format *output* "   type ~a is~:[~; abstract~] new Standard.Wayland.Protocol.Wayland_Object with null record;~%" name
             (abstract-interface-p *role* interface))
-    ;; FIXME: group similar enums together
-    ;; (loop for enum in (enums interface) do
-    ;;   (emit-specification enum))
     (loop for request in (requests interface) do
       (emit-specification request))
     (loop for event in (events interface) do
@@ -338,6 +339,8 @@
   (let ((package (package-name *role* (name protocol))))
     (emit-header)
     (emit-package-prologue package nil)
+    (loop for enum in (enums protocol) do
+      (emit-specification enum))
     (loop for interface in (interfaces protocol) do
       (emit-specification interface))
     (emit-package-epilogue package)))
