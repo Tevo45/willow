@@ -29,4 +29,4 @@ clean:
 	rm -rf generated
 	rm -f bin/wayland-generator
 
-.PHONY: clean all
+.PHONY: clean all bin/main
