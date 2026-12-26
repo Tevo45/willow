@@ -191,8 +191,9 @@
   (print-unreadable-object (self stream :type t :identity t)
     (format stream "~a with ~d interface~:p" (name self) (length (interfaces self)))))
 
-(defun read-protocol (name root)
+(defun read-protocol (root)
   (let* ((protocol (car (plump:get-elements-by-tag-name root "protocol")))
+         (name (plump:get-attribute protocol "name"))
          (copyright (car (plump:get-elements-by-tag-name protocol "copyright")))
          (interfaces (plump:get-elements-by-tag-name protocol "interface")))
     (make-instance 'protocol
@@ -415,12 +416,6 @@
                      :long "help" :short #\h
                      :help "Display help and exit."
                      :reduce (constantly t))
-                   (adopt:make-option 'name
-                     :parameter "NAME"
-                     :long "name" :short #\n
-                     :initial-value nil
-                     :help "The name of the protocol (defaults to the file name of the specification, minus extension)."
-                     :reduce #'adopt:last)
                    (adopt:make-option 'output
                      :parameter "DIRECTORY"
                      :long "output" :short #\o
@@ -436,14 +431,14 @@
                      :reduce (flip #'cons)
                      :key (compose (op (the wayland-role _)) #'make-keyword #'string-upcase)))))
 
-(defun run (xml-file name output roles)
-  (let ((protocol (read-protocol name (plump:parse xml-file)))
+(defun run (xml-file output roles)
+  (let ((protocol (read-protocol (plump:parse xml-file)))
         (*default-pathname-defaults* output))
     (ensure-directories-exist output)
     (loop for *role* in roles do
-      (with-open-file (*output* (specification-pathname *role* name) :direction :output :if-exists :supersede)
+      (with-open-file (*output* (specification-pathname *role* (name protocol)) :direction :output :if-exists :supersede)
         (emit-specification protocol))
-      (with-open-file (*output* (body-pathname *role* name) :direction :output :if-exists :supersede)
+      (with-open-file (*output* (body-pathname *role* (name protocol)) :direction :output :if-exists :supersede)
         (emit-body protocol)))))
 
 (defun main ()
@@ -460,7 +455,6 @@
               (destructuring-bind (xml-file) arguments
                 (let ((xml-file (pathname xml-file)))
                   (run xml-file
-                       (or (gethash 'name options) (pathname-name xml-file))
                        (gethash 'output options)
                        (gethash 'role options)))))))
     (error (e)
