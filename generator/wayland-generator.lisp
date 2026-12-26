@@ -22,19 +22,24 @@
 (defclass argument ()
   ((name :type string :reader name :initarg :name)
    (type :type wayland-type :reader type :initarg :type)
-   (interface :type (or string null) :reader interface :initarg :interface)))
+   (interface :type (or string null) :reader interface :initarg :interface)
+   (enum :type (or string null) :reader enum :initarg :enum)))
 
 (defun read-argument (node)
-  (let ((name (plump:get-attribute node "name"))
-        (type (~>> (plump:get-attribute node "type")
-                   (substitute #\- #\_)
-                   string-upcase
-                   make-keyword))
-        (interface (plump:get-attribute node "interface")))
+  (let* ((name (plump:get-attribute node "name"))
+         (enum (plump:get-attribute node "enum"))
+         (type (if (null enum)
+                   (~>> (plump:get-attribute node "type")
+                        (substitute #\- #\_)
+                        string-upcase
+                        make-keyword)
+                   :enum))
+         (interface (plump:get-attribute node "interface")))
     (make-instance 'argument
                    :name name
                    :type type
-                   :interface interface)))
+                   :interface interface
+                   :enum enum)))
 
 (defclass message ()
   ((parent :type interface :reader parent :initarg :parent)
@@ -187,19 +192,20 @@
 
 (defun role-name (role) (adaify (symbol-name role)))
 
-(defun type->ada (type)
-  (etypecase-of wayland-type type
+(defun arg-type->ada (arg)
+  (etypecase-of wayland-type (type arg)
     ((member :int :uint :fixed :string)
-     (adaify (symbol-name type)))
+     (adaify (symbol-name (type arg))))
     ;; TODO: references to the proper object types
     ((member :object :new-id) "Object_Id")
     ((eql :array) "Byte_Array")
     ((eql :fd) "File_Descriptor")
-    ;; TODO: enums
-    ((eql :enum) "Uint")))
+    ((eql :enum) (enum-name (enum arg)))))
 
-(defun qualified (type)
-  (fmt "Standard.Wayland.Protocol.~a" type))
+(defun qualified (arg type)
+  (if (eql :enum (type arg))
+      type
+      (fmt "Standard.Wayland.Protocol.~a" type)))
 
 (defun abstractp (role kind)
   (or (and (eql role :client) (eql kind :event))
@@ -243,7 +249,7 @@
   (format *output* "      procedure ~a (Object : in out Proxy~{; ~{~a : ~a~}~})~:[~; is abstract~];~%"
           (adaify (name message))
           (mapcar (lambda (arg)
-                    (list (adaify (name arg)) (qualified (type->ada (type arg)))))
+                    (list (adaify (name arg)) (qualified arg (arg-type->ada arg))))
                   (arguments message))
           (abstractp *role* (kind message))))
 
@@ -291,7 +297,7 @@
   (format *output* "      procedure ~a (Object : in out Proxy~{; ~{~a : ~a~}~}) is~%"
           (adaify (name message))
           (mapcar (lambda (arg)
-                    (list (adaify (name arg)) (qualified (type->ada (type arg)))))
+                    (list (adaify (name arg)) (qualified arg (arg-type->ada arg))))
                   (arguments message)))
   (format *output* "      begin~%")
   (format *output* "         Write_Object_Id (Stream_Access (Object.Stream), Object.Id);~%")
@@ -299,7 +305,7 @@
   (format *output* "         Word'Write (Stream_Access (Object.Stream), ~a);~%" (length-expression message))
   (loop for arg in (arguments message) do
     (format *output* "         Write_~a (~:[Stream_Access (Object.Stream)~;Object.Stream~], ~a);~%"
-            (type->ada (type arg))
+            (arg-type->ada arg)
             (eql :fd (type arg))
             (adaify (name arg))))
   (format *output* "      end ~a;~%~%" (adaify (name message))))
@@ -316,7 +322,7 @@
             (adaify (name message))
             (arguments message)
             (mapcar (lambda (arg)
-                      (list (type->ada (type arg))
+                      (list (arg-type->ada arg)
                             (eq :fd (type arg))))
                     (arguments message))))
   (format *output* "            when others =>~%")
