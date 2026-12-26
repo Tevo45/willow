@@ -61,6 +61,7 @@ package Wayland.Protocol is
    type Wayland_Object_Access is access Wayland_Object'Class;
 
    Unrecognized_Opcode : exception;
+   procedure Raise_Unrecognized_Opcode (Object : in out Wayland_Object'Class; Opcode : Word);
 
    procedure Dispatch
      (Object : in out Wayland_Object;

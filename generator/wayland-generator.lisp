@@ -364,7 +364,7 @@
                             (eq :fd (type arg))))
                     (arguments message))))
   (format *output* "            when others =>~%")
-  (format *output* "              raise Unrecognized_Opcode;~%")
+  (format *output* "              Standard.Wayland.Protocol.Raise_Unrecognized_Opcode (Object, Opcode);~%")
   (format *output* "         end case;~%")
   (format *output* "      end Dispatch;~%"))
 

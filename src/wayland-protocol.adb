@@ -231,6 +231,12 @@ package body Wayland.Protocol is
       end if;
    end Write_File_Descriptor;
 
+   procedure Raise_Unrecognized_Opcode (Object : in out Wayland_Object'Class; Opcode : Word) is
+   begin
+      raise Unrecognized_Opcode
+        with "Object =>" & Object.Id'Image & " (" & Ada.Tags.External_Tag (Object'Tag) & "), Opcode =>" & Opcode'Image;
+   end Raise_Unrecognized_Opcode;
+
    function Object_Allocator (Stream : Wayland_Stream_Access) return Object_Arc.Arc is
       Value : Wayland_Object_Access := new Object_Type;
       Arc   : Object_Arc.Arc;
