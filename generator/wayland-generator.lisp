@@ -42,8 +42,7 @@
                    :enum enum)))
 
 (defclass message ()
-  ((parent :type interface :reader parent :initarg :parent)
-   (id :type integer :reader id :initarg :id)
+  ((id :type integer :reader id :initarg :id)
    (kind :type (member :request :event) :reader kind :initarg :kind)
    (name :type string :reader name :initarg :name)
    (description :type (or string null) :reader description :initarg :description)
@@ -57,13 +56,12 @@
             (name self)
             (mapcar (juxt #'name #'type) (arguments self)))))
 
-(defun read-message (parent id node)
+(defun read-message (id node)
   (let ((kind (make-keyword (string-upcase (plump:tag-name node))))
         (name (plump:get-attribute node "name"))
         (description (car (plump:get-elements-by-tag-name node "description")))
         (arguments (plump:get-elements-by-tag-name node "arg")))
     (make-instance 'message
-                   :parent parent
                    :id id
                    :kind kind
                    :name name
@@ -129,22 +127,20 @@
          (version (plump:get-attribute node "version"))
          (description (car (plump:get-elements-by-tag-name node "description")))
          (enums (plump:get-elements-by-tag-name node "enum"))
-         (interface (make-instance 'interface
-                                   :name name
-                                   :version version
-                                   :description (when description (plump:text description))
-                                   :enums (mapcar #'read-enum enums)))
          (messages (~>> (plump:children node)
                         (remove-if-not (lambda (node)
                                          (and (plump:element-p node)
                                               (let ((name (plump:tag-name node)))
                                                 (or (string= name "request")
                                                     (string= name "event"))))))
-                        (map 'list (partial #'read-message interface) (iota (length (plump:children node)))))))
-    (reinitialize-instance interface
-                           :requests (remove-if-not (partial #'eq :request) messages :key #'kind)
-                           :events (remove-if-not (partial #'eq :event) messages :key #'kind))
-    interface))
+                        (map 'list #'read-message (iota (length (plump:children node)))))))
+    (make-instance 'interface
+                   :name name
+                   :version version
+                   :description (when description (plump:text description))
+                   :enums (mapcar #'read-enum enums)
+                   :requests (remove-if-not (partial #'eq :request) messages :key #'kind)
+                   :events (remove-if-not (partial #'eq :event) messages :key #'kind))))
 
 (defclass protocol ()
   ((name :type string :reader name :initarg :name)
