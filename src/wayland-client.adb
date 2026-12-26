@@ -65,4 +65,22 @@ package body Wayland.Client is
       --  TODO
       Put_Line ("Deleting " & Id'Image);
    end Delete_Id;
+
+   overriding procedure Global
+     (Object          : in out Client_Registry;
+      Name            : Uint;
+      Interface_Value : String;
+      Version         : Uint)
+   is
+      use Ada.Text_IO;
+   begin
+      --  TODO
+      Put_Line ("Received global: name => " & Name'Image & ", interface => " & Interface_Value & ", version => " & Version'Image);
+   end Global;
+
+   overriding procedure Global_Remove (Object : in out Client_Registry; Name : Uint) is
+      use Ada.Text_IO;
+   begin
+      Put_Line ("Removing " & Name'Image);
+   end Global_Remove;
 end Wayland.Client;

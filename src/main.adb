@@ -18,14 +18,18 @@ procedure Main is
       Owner  : Wayland_Stream_Owner := Connect;
       Stream : Wayland_Stream_Access renames Owner.Value;
    begin
-      Stream.Trace := True;
+      Stream.Trace := False;
 
       declare
          Display_Ref : Object_Arc.Arc := Make_Display (Stream);
          Display     : Client_Display renames Client_Display (Display_Ref.Value.all);
+
+         Registry_Ref : Object_Arc.Arc := Make_Registry (Stream);
       begin
          Display.Get_Registry (Object_Id (2));
-         Process (Stream);
+         loop
+            Process (Stream);
+         end loop;
       end;
    end Test_Wayland;
 

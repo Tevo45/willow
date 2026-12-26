@@ -27,4 +27,18 @@ package Wayland.Client is
       Id     : Uint);
 
    function Make_Display is new Wayland.Protocol.Object_Allocator (Client_Display);
+
+   --  Registry
+
+   type Client_Registry is new Wayland.Protocol.Client.Wayland.Wl_Registry.Proxy with null record;
+
+   overriding procedure Global
+     (Object          : in out Client_Registry;
+      Name            : Uint;
+      Interface_Value : String;
+      Version         : Uint);
+
+   overriding procedure Global_Remove (Object : in out Client_Registry; Name : Uint);
+
+   function Make_Registry is new Wayland.Protocol.Object_Allocator (Client_Registry);
 end Wayland.Client;
